@@ -1,5 +1,10 @@
 const STEPS = [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400];
 
+// The tokens Element draws its outlines with; the brand's --border (theme.css) replaces them.
+const BORDER_TOKENS = ["border-interactive-secondary", "border-disabled"];
+// Separators are drawn in a grey that doubles as a background, so no token reaches them.
+export const SEPARATOR = /(?:^|;)\s*(border(?:-(?:top|right|bottom|left))?)\s*:[^;]*var\(--cpd-color-(?:bg-subtle-primary|gray-400)\)/;
+
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hex = (channels) =>
   `#${channels.map((n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0")).join("")}`;
@@ -37,6 +42,7 @@ function scheme(name, colors, bundleCss) {
     lines.push(`--cpd-color-green-${step}:${green}`);
   }
   lines.push(`--cpd-color-border-focused:${colors.accent}`);
+  for (const token of BORDER_TOKENS) lines.push(`--cpd-color-${token}:var(--border)`);
   return `.cpd-theme-${name}{${lines.join(";")}}`;
 }
 
@@ -62,6 +68,12 @@ function onAccent(name, colors, themeCss) {
     .join("\n");
 }
 
+function separators(css, prefix = "") {
+  return [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)]
+    .filter(([, selector, body]) => !/::|:(before|after)/.test(selector) && SEPARATOR.test(body))
+    .map(([, selector, body]) => `${prefix}:is(${selector.trim()}){${body.match(SEPARATOR)[1]}-color:var(--border)}`);
+}
+
 // Element sets the font in a CSS layer, so an unlayered rule with doubled
 // specificity wins without !important.
 export function elementCss({ colors, font }, bundleCss, themeCss) {
@@ -71,6 +83,8 @@ export function elementCss({ colors, font }, bundleCss, themeCss) {
     rules.push(scheme("light", colors.light, bundleCss));
     rules.push(scheme("dark", colors.dark, bundleCss));
     rules.push(onAccent("light", colors.light, themeCss.light), onAccent("dark", colors.dark, themeCss.dark));
+    rules.push(...separators(bundleCss));
+    for (const name of ["light", "dark"]) rules.push(...separators(themeCss[name], `.cpd-theme-${name} `));
   }
   return `${rules.join("\n")}\n`;
 }

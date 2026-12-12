@@ -116,19 +116,107 @@ async function assertSwitcher(page, width) {
   assert.ok(!(await page.locator(".suite-bar .menu-list").isVisible()), "Escape closes the menu");
 }
 
-async function assertAccount(page, width) {
+// The kit's lengths and colours as the page resolves them.
+function kit(page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    document.body.append(probe);
+    const length = (name) => {
+      probe.style.cssText = `position:absolute;width:var(${name})`;
+      return probe.getBoundingClientRect().width;
+    };
+    const color = (name) => {
+      probe.style.cssText = `color:var(${name})`;
+      return getComputedStyle(probe).color;
+    };
+    const resolved = {
+      space1: length("--space-1"),
+      space2: length("--space-2"),
+      space3: length("--space-3"),
+      bar: length("--bar") + 1,
+      menuWidth: length("--menu-width"),
+      border: color("--border"),
+      accent: color("--accent"),
+      text: color("--text"),
+    };
+    probe.remove();
+    return resolved;
+  });
+}
+
+const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) <= 1, `${what}: ${actual} is not ${expected}`);
+
+async function assertAccount(page, width, handle, shot) {
+  const k = await kit(page);
   const bar = await page.locator(".suite-bar").boundingBox();
   const avatar = await page.locator(".suite-avatar").boundingBox();
-  assert.ok(avatar.y >= bar.y && avatar.y + avatar.height <= bar.y + bar.height, "the avatar sits inside the bar");
-  assert.ok(avatar.x + avatar.width <= width && avatar.x + avatar.width >= width - 2 * TARGET, "the avatar is at the right edge");
+  near(avatar.x + avatar.width, width - k.space3, "the avatar's right edge");
+  near(avatar.y + avatar.height / 2, bar.y + bar.height / 2, "the avatar's centre");
   assert.ok(avatar.width >= TARGET && avatar.height >= TARGET, `the avatar is ${avatar.width}x${avatar.height}`);
+  const initials = await page.locator(".suite-avatar").evaluate((el) => getComputedStyle(el, "::after").content);
+  assert.equal(initials, `"${handle.slice(0, 2).toUpperCase()}"`, "the avatar shows two initials");
   assert.ok(!(await page.locator(".mx_QuickSettingsButton").isVisible()), "settings are not also at the bottom left");
   await page.locator(".suite-avatar").click();
-  const settings = page.getByRole("menuitem", { name: "All settings" });
-  await settings.waitFor();
+  await page.getByRole("menuitem", { name: "All settings" }).waitFor();
   const menu = await page.getByRole("menu").boundingBox();
-  assert.ok(menu.x >= 0 && menu.x + menu.width <= width, `the account menu spans ${menu.x}-${menu.x + menu.width} in ${width}px`);
+  const look = await page.getByRole("menu").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { border: style.borderTopColor, width: style.borderTopWidth, radius: style.borderTopLeftRadius };
+  });
+  near(menu.y, bar.y + bar.height + k.space1, "the account menu's top");
+  near(menu.x + menu.width, width - k.space3, "the account menu's right edge");
+  near(menu.width, Math.min(k.menuWidth, width - 2 * k.space3), "the account menu's width");
+  assert.equal(look.border, k.border);
+  assert.equal(look.width, "1px");
+  await page.screenshot({ path: join(workDir(), "shots", `${shot}-menu.png`) });
   await page.keyboard.press("Escape");
+}
+
+async function assertBar(page) {
+  const k = await kit(page);
+  const bar = await page.evaluate(() => {
+    const name = getComputedStyle(document.querySelector(".suite-name"));
+    const home = document.querySelector(".suite-home").getBoundingClientRect();
+    const switcher = document.querySelector(".suite-switch").getBoundingClientRect();
+    return { spacing: name.letterSpacing, size: name.fontSize, weight: name.fontWeight, gap: switcher.left - home.right };
+  });
+  assert.ok(["normal", "0px"].includes(bar.spacing), `the wordmark is letter-spaced ${bar.spacing}`);
+  assert.equal(bar.weight, "700");
+  near(bar.gap, k.space2, "the gap between the wordmark and the switcher");
+}
+
+// Every border Element draws is the brand's border, or the accent that marks
+// focus, or the text colour that marks the open space; an avatar's own tint is not a border.
+async function assertBorders(page) {
+  const k = await kit(page);
+  const offenders = await page.evaluate((allowed) => {
+    const found = {};
+    for (const el of document.querySelectorAll("body *")) {
+      if (!el.getClientRects().length || el.closest('[class*="avatar"], [class*="Avatar"]')) continue;
+      const style = getComputedStyle(el);
+      for (const side of ["Top", "Right", "Bottom", "Left"]) {
+        const color = style[`border${side}Color`];
+        if (parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== "none" && !allowed.includes(color) && !/, 0\)$/.test(color)) {
+          (found[color] ??= []).push(`${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 2).join(".")}`);
+        }
+      }
+    }
+    return found;
+  }, [k.border, k.accent, k.text]);
+  assert.deepEqual(offenders, {}, "borders that are not the brand's");
+}
+
+async function assertHead(page) {
+  const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((link) => [link.rel, link.type, link.getAttribute("href")]));
+  assert.deepEqual(icons, [["icon", "image/svg+xml", "/brand/icon.svg"]]);
+}
+
+async function assertThreads(page) {
+  const k = await kit(page);
+  const box = await page.locator(".mx_ThreadsActivityCentre_container").boundingBox();
+  assert.ok(box, "the Threads button is shown");
+  const height = await page.evaluate(() => innerHeight);
+  assert.ok(height - (box.y + box.height) >= k.space3 - 1, `Threads is ${height - (box.y + box.height)}px from the bottom`);
 }
 
 async function assertTiles(page) {
@@ -168,7 +256,11 @@ for (const scheme of SCHEMES) {
           assert.equal((await page.locator(".mx_HomePage_default h1").textContent()).trim(), `Welcome ${handle}`);
           await assertTiles(page);
           await assertSwitcher(page, width);
-          await assertAccount(page, width);
+          await assertAccount(page, width, handle, `${scheme}-${width}`);
+          await assertBar(page);
+          await assertBorders(page);
+          await assertHead(page);
+          await assertThreads(page);
         } finally {
           await context.close();
         }

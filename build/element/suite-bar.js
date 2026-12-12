@@ -47,12 +47,21 @@ function bindSwitcher(trigger) {
   });
 }
 
-// React renders the button after the page loads and may rewrite its class, so
-// the class is put back whenever the tree changes.
+// React renders the button after the page loads and may rewrite its class, and
+// Radix mounts the account menu in the body when it opens, so the classes and
+// the initials are put back whenever the tree changes. The initials are an
+// attribute that bar.css prints, because React owns the avatar's own letter.
 let pending = false;
 function wearAvatar() {
   pending = false;
-  for (const button of document.querySelectorAll(ACCOUNT)) button.classList.add("suite-avatar");
+  for (const button of document.querySelectorAll(ACCOUNT)) {
+    button.classList.add("suite-avatar");
+    const handle = button.querySelector("[aria-label]")?.getAttribute("aria-label").replace(/^@/, "") ?? "";
+    button.dataset.initials = handle.slice(0, 2).toUpperCase();
+    for (const wrapper of document.querySelectorAll("[data-radix-popper-content-wrapper]")) {
+      wrapper.classList.toggle("suite-account-menu", wrapper.querySelector('[role="menu"]')?.getAttribute("aria-labelledby") === button.id);
+    }
+  }
 }
 
 for (const trigger of document.querySelectorAll(SWITCH)) bindSwitcher(trigger);

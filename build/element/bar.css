@@ -12,9 +12,18 @@ body { display: flex; flex-direction: column; }
 .suite-bar { padding-right: calc(var(--target) + 2 * var(--space-3)); }
 .mx_UserMenu { position: fixed; top: calc(-1 * (var(--bar) + 1px)); right: var(--space-3); z-index: 3; display: flex; align-items: center; width: auto; height: calc(var(--bar) + 1px); margin: 0; padding: 0; }
 .mx_UserMenu > :not(button) { display: none; }
-.suite-avatar * { background: none !important; color: inherit !important; font: inherit !important; }
-.suite-avatar span { display: grid; place-items: center; }
+.mx_UserMenu > .suite-avatar { margin: 0; }
+.suite-avatar > * { display: none; }
+.suite-avatar::after { content: attr(data-initials); }
 .mx_QuickSettingsButton { display: none; }
+.mx_ThreadsActivityCentre_container { margin-bottom: var(--space-3); }
+.suite-bar { letter-spacing: normal; }
+
+/* Element's account menu hangs from the bar like the suite's other menus. Radix
+   places it with inline styles beside the button, hence !important. */
+.suite-account-menu { top: calc(var(--bar) + 1px + var(--space-1)) !important; right: var(--space-3) !important; left: auto !important; min-width: 0 !important; transform: none !important; }
+.suite-account-menu, .suite-account-menu * { animation: none !important; }
+.suite-account-menu [role="menu"] { box-sizing: border-box; margin: 0; width: min(var(--menu-width), calc(100vw - 2 * var(--space-3))); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: none; }
 
 /* The stock gradient behind the "connected in another tab" page is not the brand's flat canvas. */
 .mx_SplashPage::before { display: none; }

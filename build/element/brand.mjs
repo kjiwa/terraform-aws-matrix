@@ -68,6 +68,14 @@ function writeGenerated(out, elementDir, brand) {
   if (brand.colors) writeFileSync(join(out, "bg.svg"), backgroundSvg(brand.colors));
 }
 
+// Element links its own PNG icons; the brand's SVG replaces them.
+function brandIcons(html) {
+  const links = html.match(/\s*<link rel="(?:apple-touch-icon|icon)"[^>]*>/g);
+  if (!links) throw new Error("index.html has no icon links; this Element release needs brand.mjs updated");
+  const [first, ...rest] = links;
+  return rest.reduce((out, link) => out.replace(link, ""), html).replace(first, '\n    <link rel="icon" type="image/svg+xml" href="/brand/icon.svg">');
+}
+
 function replaceOnce(html, anchor, insertion) {
   if (!html.includes(anchor)) throw new Error(`index.html has no ${anchor}; this Element release needs brand.mjs updated`);
   return html.replace(anchor, () => insertion);
@@ -79,6 +87,7 @@ function patchIndex(elementDir, brandDir, brand) {
     .map((name) => `<link rel="stylesheet" href="/brand/${name}">`)
     .join("\n    ");
   let html = readFileSync(path, "utf8");
+  if (brand.icon) html = brandIcons(html);
   if (links) html = replaceOnce(html, "</head>", `    ${links}\n  </head>`);
   if (brand.suite) {
     html = replaceOnce(html, BODY_OPEN, `${BODY_OPEN}\n    ${suiteBar(brand.suite, brand.icon)}`);
