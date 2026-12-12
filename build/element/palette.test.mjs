@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { elementCss } from "./palette.mjs";
+import { SEPARATOR, elementCss } from "./palette.mjs";
 
 const WORK = resolve(process.env.CHAT_WORK ?? join(import.meta.dirname, "../../tests/chrome/.work"));
 const BUNDLES = join(WORK, "web/bundles");
@@ -37,4 +37,20 @@ test("Element's home tiles, which hard-code white text on the accent, take the o
 
 test("a release with no accent surfaces to fix fails the build instead of passing silently", () => {
   assert.throws(() => elementCss({ colors: COLORS }, read("bundle.css"), { light: "", dark: "" }), /accent/);
+});
+
+test("Element's borders take the brand's border colour", () => {
+  const css = elementCss({ colors: COLORS }, read("bundle.css"), themes());
+  for (const scheme of Object.keys(COLORS)) {
+    const block = css.split("\n").find((line) => line.startsWith(`.cpd-theme-${scheme}{`));
+    for (const token of ["border-interactive-secondary", "border-disabled"]) {
+      assert.ok(block.includes(`--cpd-color-${token}:var(--border)`), `${scheme}: ${token}`);
+    }
+  }
+  const separators = [...read("bundle.css").matchAll(/([^{}@]+)\{([^{}]*)\}/g)].filter(([, selector, body]) => !/::|:(before|after)/.test(selector) && SEPARATOR.test(body));
+  assert.ok(separators.length > 0, "the bundle draws separators in a grey");
+  for (const [, selector, body] of separators) {
+    const side = body.match(SEPARATOR)[1];
+    assert.ok(css.includes(`:is(${selector.trim()}){${side}-color:var(--border)}`), `${selector.trim()}`);
+  }
 });

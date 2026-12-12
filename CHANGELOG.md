@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.3.0] - 2026-12-11
+
+### Changed
+
+- The account button sits where Docs and Mail put theirs, shows two initials, and its menu hangs from the bar at the kit's offsets and width.
+- The wordmark is not letter-spaced, as in the other apps.
+- Element's outlines and separators take the brand's `--border` instead of its own greys.
+- The tab icon is the brand's SVG instead of Element's PNGs.
+- The Threads button keeps `--space-3` from the bottom of the screen.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
