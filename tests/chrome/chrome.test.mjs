@@ -152,6 +152,8 @@ async function assertAccount(page, width, handle, shot) {
   const avatar = await page.locator(".suite-avatar").boundingBox();
   near(avatar.x + avatar.width, width - k.space3, "the avatar's right edge");
   near(avatar.y + avatar.height / 2, bar.y + bar.height / 2, "the avatar's centre");
+  const switcher = await page.locator(".suite-switch").boundingBox();
+  assert.ok(Math.abs(avatar.y - switcher.y) < 0.1, `the avatar is at ${avatar.y}, the switcher at ${switcher.y}`);
   assert.ok(avatar.width >= TARGET && avatar.height >= TARGET, `the avatar is ${avatar.width}x${avatar.height}`);
   const initials = await page.locator(".suite-avatar").evaluate((el) => getComputedStyle(el, "::after").content);
   assert.equal(initials, `"${handle.slice(0, 2).toUpperCase()}"`, "the avatar shows two initials");
