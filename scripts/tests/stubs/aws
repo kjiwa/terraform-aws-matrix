@@ -1,0 +1,33 @@
+#!/bin/sh
+# Fake aws for the instance script tests. Logs each call to $CALLS. Answers:
+#   s3 cp s3://BUCKET/KEY DEST   copies $FIXTURES/s3/KEY (DEST "-" is stdout)
+#   cognito-idp OPERATION ...    prints $FIXTURES/cognito-OPERATION.json
+#   cognito-idp describe-user-pool-client   prints $FIXTURES/client-secret
+# A $FIXTURES/fail-SERVICE-OPERATION file makes that call exit 255.
+set -eu
+
+printf '%s\n' "aws $*" >>"$CALLS"
+service="$1"
+operation="$2"
+[ ! -e "$FIXTURES/fail-$service-$operation" ] || {
+  echo "aws stub: $service $operation failed" >&2
+  exit 255
+}
+
+case "$service $operation" in
+"s3 cp")
+  key="${3#s3://*/}"
+  if [ "$4" = "-" ]; then
+    cat "$FIXTURES/s3/$key"
+  else
+    cp "$FIXTURES/s3/$key" "$4"
+  fi
+  ;;
+"cognito-idp describe-user-pool-client") cat "$FIXTURES/client-secret" ;;
+"cognito-idp "*) cat "$FIXTURES/cognito-$operation.json" ;;
+"sns publish") ;;
+*)
+  echo "aws stub: unexpected $service $operation" >&2
+  exit 1
+  ;;
+esac

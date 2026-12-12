@@ -1,0 +1,73 @@
+#!/bin/sh
+# Fake curl for the instance script tests: answers from $FIXTURES by method and
+# path, as KEY.status and KEY.body files, where KEY is the method followed by
+# the path with every non-alphanumeric character as "_". KEY.status.N answers
+# the Nth request instead of KEY.status. Logs each request, and
+# the authorization header file's content, to $CALLS. A "fail" fixture makes the
+# call fail like a refused connection.
+set -eu
+
+method=GET
+out=""
+fail_on_error=0
+url=""
+body=""
+auth=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+  -X)
+    method="$2"
+    shift 2
+    ;;
+  -o)
+    out="$2"
+    shift 2
+    ;;
+  -w | -m)
+    shift 2
+    ;;
+  -H)
+    case "$2" in
+    @*) auth="$(cat "${2#@}")" ;;
+    esac
+    shift 2
+    ;;
+  --data-binary)
+    body="$(cat "${2#@}")"
+    shift 2
+    ;;
+  -*f*)
+    fail_on_error=1
+    shift
+    ;;
+  -*) shift ;;
+  *)
+    url="$1"
+    shift
+    ;;
+  esac
+done
+
+path="/${url#*://*/}"
+key="$method$(printf '%s' "$path" | tr -c 'A-Za-z0-9' _)"
+printf '%s\n' "$method $path ${body:+body=$body }${auth:+auth=$auth}" >>"$CALLS"
+
+[ ! -e "$FIXTURES/fail" ] || exit 7
+calls_so_far=$(( $(cat "$FIXTURES/$key.count" 2>/dev/null || echo 0) + 1 ))
+printf '%s' "$calls_so_far" >"$FIXTURES/$key.count"
+status_file="$FIXTURES/$key.status"
+[ ! -e "$status_file.$calls_so_far" ] || status_file="$status_file.$calls_so_far"
+if [ ! -e "$status_file" ]; then
+  echo "curl stub: no fixture $key" >&2
+  exit 7
+fi
+status="$(cat "$status_file")"
+if [ -n "$out" ] && [ -e "$FIXTURES/$key.body" ]; then
+  cat "$FIXTURES/$key.body" >"$out"
+elif [ -n "$out" ]; then
+  : >"$out"
+fi
+if [ "$fail_on_error" -eq 1 ] && [ "$status" -ge 400 ]; then
+  exit 22
+fi
+printf '%s' "$status"

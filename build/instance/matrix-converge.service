@@ -1,0 +1,13 @@
+# Deploy mechanism: syncs the release and its configuration from S3 and
+# restarts tuwunel.service only if something changed (or starts it if it is not
+# running, e.g. after a reboot). Driven by matrix-converge.timer; installed and
+# enabled by boot.
+[Unit]
+Description=matrix converge (release sync and deploy)
+Wants=network-online.target
+After=network-online.target
+OnFailure=matrix-notify@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/matrix-converge

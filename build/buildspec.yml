@@ -1,0 +1,45 @@
+version: 0.2
+
+# Delivers the pinned releases from desired.zip: the tuwunel binary to the
+# artifacts prefix, and Element Web, branded, to the web bucket. The instance
+# never builds and never reaches GitHub: it only downloads from S3.
+#
+# Required env, set by the CodeBuild project: BUCKET, ARTIFACT_PREFIX,
+# WEB_BUCKET. CODEBUILD_SRC_DIR is supplied by CodeBuild itself, and holds
+# desired.json and build/element/ from the same zip.
+
+phases:
+  build:
+    commands:
+      - |
+        set -eu
+
+        DESIRED="$CODEBUILD_SRC_DIR/desired.json"
+        [ -f "$DESIRED" ] || { echo "desired.json not found in source artifact" >&2; exit 1; }
+        WORK=$(mktemp -d)
+
+        # sha256sum -c is a supply-chain gate: a mismatch means a corrupted
+        # download or a tampered mirror, and the build must not ship it.
+        fetch() {
+          curl -fsSL --retry 3 -o "$WORK/$1.download" "$(jq -er ".releases.$1.url" "$DESIRED")"
+          echo "$(jq -er ".releases.$1.sha256" "$DESIRED")  $WORK/$1.download" | sha256sum -c -
+        }
+
+        fetch element
+        mkdir -p "$WORK/element" "$WORK/brand"
+        tar -xzf "$WORK/element.download" -C "$WORK/element" --strip-components 1
+        aws s3 sync "s3://$BUCKET/config/element/" "$WORK/brand/" --only-show-errors
+        node "$CODEBUILD_SRC_DIR/build/element/brand.mjs" "$WORK/element" "$WORK/brand"
+        aws s3 sync "$WORK/element/" "s3://$WEB_BUCKET/" --delete --only-show-errors
+
+        fetch tuwunel
+        VERSION=$(jq -er '.releases.tuwunel.version' "$DESIRED")
+        KEY="$ARTIFACT_PREFIX/tuwunel-$VERSION.gz"
+        zstd -d -o "$WORK/tuwunel" "$WORK/tuwunel.download"
+        gzip -n "$WORK/tuwunel"
+        SHA=$(sha256sum "$WORK/tuwunel.gz" | cut -d ' ' -f 1)
+        aws s3 cp "$WORK/tuwunel.gz" "s3://$BUCKET/$KEY" --only-show-errors
+        # Last: a build that fails above leaves the pointer on the release the
+        # instance already runs.
+        jq -n --arg key "$KEY" --arg sha "$SHA" '{artifact_key: $key, sha256: $sha}' |
+          aws s3 cp - "s3://$BUCKET/$ARTIFACT_PREFIX/current.json" --only-show-errors

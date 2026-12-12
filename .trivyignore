@@ -1,0 +1,22 @@
+# Deliberate cost and architecture trade-offs.
+
+# No WAF in front of CloudFront: a web ACL costs more each month than the rest
+# of the instance, and sign-in through the identity provider plus Matrix's own
+# rate limits bound what an anonymous request can reach.
+AVD-AWS-0011
+
+# The delivery and web buckets are SSE-S3 (AES256) encrypted. They hold public
+# build output and instance scripts, and a customer-managed key adds $1 a month
+# and key-policy upkeep for nothing a reader could not already download.
+AVD-AWS-0132
+
+# Egress to ::/0 is the instance's only route to the identity provider and the
+# dual-stack AWS APIs, which have no fixed address ranges. Inbound is closed
+# except to CloudFront's origin-facing prefix list and the instance connect
+# endpoint, and IPv4 egress is limited to the S3 prefix list.
+AVD-AWS-0104
+
+# The alarm topic carries alarm names and states, no user data. CloudWatch
+# alarms cannot publish to a topic encrypted with the AWS-managed SNS key, and a
+# customer-managed key costs $1 a month.
+AVD-AWS-0095

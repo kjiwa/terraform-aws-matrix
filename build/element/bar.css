@@ -1,0 +1,5 @@
+html { color-scheme: light dark; }
+body { display: flex; flex-direction: column; }
+.suite-bar nav { display: flex; flex: 1; min-width: 0; overflow-x: auto; }
+.suite-bar .navlink { flex: none; min-width: var(--target); justify-content: center; }
+#matrixchat { flex: 1; min-height: 0; height: auto !important; }

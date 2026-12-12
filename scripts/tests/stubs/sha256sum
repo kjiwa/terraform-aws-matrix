@@ -1,0 +1,3 @@
+#!/bin/sh
+# macOS has shasum, not sha256sum.
+exec shasum -a 256 "$@"

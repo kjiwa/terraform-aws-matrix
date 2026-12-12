@@ -1,0 +1,48 @@
+# The homeserver. Deliberately NOT enabled by boot: matrix-converge.sh enables
+# and starts it once a release exists at /opt/tuwunel/current. Its settings and
+# secrets come from /etc/tuwunel, so nothing is written into the release.
+[Unit]
+Description=tuwunel Matrix homeserver
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/tuwunel
+# A crash loop trips the limit, which is what fires OnFailure.
+StartLimitIntervalSec=120
+StartLimitBurst=5
+OnFailure=matrix-notify@%n.service
+
+[Service]
+User=tuwunel
+Group=tuwunel
+Environment=TUWUNEL_CONFIG=/etc/tuwunel/tuwunel.toml
+ExecStart=/opt/tuwunel/current/tuwunel
+Restart=always
+RestartSec=5
+
+# A share of the instance's memory, not a fixed size: a leak kills this unit
+# rather than the host.
+MemoryMax=80%
+LimitNOFILE=65536
+
+# Read-only root except the data volume; no privilege escalation; isolated /tmp.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tuwunel
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

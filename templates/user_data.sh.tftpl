@@ -1,0 +1,255 @@
+#!/bin/sh
+# Boot glue: attach and mount the data volume, lay down swap, install jq,
+# create the service user, fetch and install the on-instance script/unit suite
+# from S3, start the first converge, then turn on unattended security updates.
+# The readonly assignments below are Terraform templatefile() substitutions
+# baked in at plan time; the rest is plain POSIX sh.
+set -eu
+
+readonly REGION='${region}'
+readonly EBS_VOLUME_ID='${ebs_volume_id}'
+readonly CONFIG_BUCKET='${config_bucket}'
+readonly USER_POOL_ID='${user_pool_id}'
+readonly CLIENT_ID='${client_id}'
+readonly ADMIN_GROUP='${admin_group}'
+readonly SERVER_NAME='${server_name}'
+readonly ROOM_ALIAS='${room_alias}'
+readonly ROOM_NAME='${room_name}'
+readonly DATA_DIR='${data_dir}'
+readonly APP_PORT='${app_port}'
+readonly ALARM_TOPIC='${alarm_topic_arn}'
+
+readonly CONFIG_PREFIX="config"
+# Changes whenever a delivered config or instance file does, so the launch
+# template, and with it the instance, is replaced to pick the change up:
+# ${config_hash}
+readonly CONFIG_DIR="/etc/tuwunel"
+readonly OPT_DIR="/opt/tuwunel"
+readonly APP_USER="tuwunel"
+readonly DEVICE="/dev/sdf"
+readonly INSTANCE_ENV="$CONFIG_DIR/instance.env"
+readonly STAGING_DIR="/usr/local/lib/matrix"
+
+# Dual-stack EC2/S3 endpoints are reachable over IPv6 with no NAT/IGW; the
+# IPv4-only default endpoints are not.
+export AWS_USE_DUALSTACK_ENDPOINT=true
+
+INSTANCE_ID="$(cat /var/lib/cloud/data/instance-id)"
+readonly INSTANCE_ID
+
+log() {
+  # stderr, not stdout: a message from inside a command substitution must
+  # still reach cloud-init-output.log, not get captured into the caller's
+  # variable.
+  echo "[user-data] $*" | tee -a /var/log/user-data.log >&2
+}
+
+attach_volume() {
+  log "Waiting for EBS volume $EBS_VOLUME_ID to become available..."
+  aws ec2 wait volume-available \
+    --volume-ids "$EBS_VOLUME_ID" \
+    --region "$REGION"
+  log "Attaching EBS volume $EBS_VOLUME_ID..."
+  aws ec2 attach-volume \
+    --volume-id "$EBS_VOLUME_ID" \
+    --instance-id "$INSTANCE_ID" \
+    --device "$DEVICE" \
+    --region "$REGION"
+  aws ec2 wait volume-in-use \
+    --volume-ids "$EBS_VOLUME_ID" \
+    --region "$REGION"
+}
+
+# AWS reporting volume-in-use doesn't mean the guest has enumerated the
+# device yet, and on Nitro the namespace isn't guaranteed to be nvme1n1.
+# Match the NVMe controller serial (volume ID with dashes stripped) instead.
+find_block_device() {
+  _find_block_device_serial_target="$(echo "$EBS_VOLUME_ID" | tr -d '-')"
+  for _find_block_device_ctrl in /sys/class/nvme/nvme*; do
+    [ -r "$_find_block_device_ctrl/serial" ] || continue
+    if [ "$(tr -d ' ' <"$_find_block_device_ctrl/serial")" = "$_find_block_device_serial_target" ]; then
+      _find_block_device_dev="/dev/$(basename "$_find_block_device_ctrl")n1"
+      if [ -b "$_find_block_device_dev" ]; then
+        echo "$_find_block_device_dev"
+        return 0
+      fi
+    fi
+  done
+  return 1
+}
+
+wait_for_block_device() {
+  _wait_for_block_device_i=0
+  while [ "$_wait_for_block_device_i" -lt 60 ]; do
+    if _wait_for_block_device_dev="$(find_block_device)"; then
+      echo "$_wait_for_block_device_dev"
+      return 0
+    fi
+    _wait_for_block_device_i=$((_wait_for_block_device_i + 1))
+    sleep 1
+  done
+  log "ERROR: block device for $EBS_VOLUME_ID did not appear within 60s"
+  return 1
+}
+
+# First boot on a fresh volume only. blkid exits 2 when it finds no
+# filesystem; any other failure is a probe error, and formatting on it could
+# wipe the data.
+format_if_needed() {
+  _format_if_needed_rc=0
+  blkid "$1" >/dev/null 2>&1 || _format_if_needed_rc=$?
+  case "$_format_if_needed_rc" in
+  0) ;;
+  2)
+    log "Formatting ext4 on $1..."
+    mkfs.ext4 -m 0 -E lazy_itable_init=0,lazy_journal_init=0 "$1"
+    ;;
+  *)
+    log "ERROR: blkid $1 exited $_format_if_needed_rc; refusing to format"
+    return 1
+    ;;
+  esac
+}
+
+# By UUID, not device path: the NVMe namespace isn't stable across boots.
+# nofail keeps a missing volume from wedging the boot into emergency mode.
+ensure_mounted() {
+  mkdir -p "$DATA_DIR"
+  _ensure_mounted_uuid="$(blkid -s UUID -o value "$1")"
+  if ! grep -q "$_ensure_mounted_uuid" /etc/fstab; then
+    echo "UUID=$_ensure_mounted_uuid $DATA_DIR ext4 defaults,nofail 0 2" >>/etc/fstab
+  fi
+  mount -a
+}
+
+mount_data_volume() {
+  _mount_data_volume_block_dev="$(wait_for_block_device)"
+  log "Block device: $_mount_data_volume_block_dev"
+  format_if_needed "$_mount_data_volume_block_dev"
+  ensure_mounted "$_mount_data_volume_block_dev"
+  log "EBS mounted at $DATA_DIR"
+}
+
+setup_swap() {
+  if [ ! -f /swapfile ]; then
+    log "Creating 1G swapfile..."
+    fallocate -l 1G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=1024
+    chmod 600 /swapfile
+    mkswap /swapfile
+    echo "/swapfile none swap sw 0 0" >>/etc/fstab
+  fi
+  swapon -a || true
+}
+
+# The converge and reconcile need jq on their first run; a failure is logged
+# and swallowed because their own retry fails the tick visibly.
+install_jq() {
+  command -v jq >/dev/null 2>&1 && return 0
+  log "Installing jq..."
+  dnf install -y jq || log "jq install failed; converge will retry"
+}
+
+# No login shell; owns the data volume's mount point, so a fresh filesystem's
+# root-owned top directory becomes writable by the app.
+create_app_user() {
+  if ! id "$APP_USER" >/dev/null 2>&1; then
+    useradd --system --home-dir "$DATA_DIR" --no-create-home --shell /sbin/nologin "$APP_USER"
+  fi
+  mkdir -p "$CONFIG_DIR" "$OPT_DIR"
+  chown "$APP_USER:$APP_USER" "$DATA_DIR"
+}
+
+# Retries rather than failing: config/ is written by the same apply that
+# creates this instance, with no explicit ordering between the two.
+fetch_with_retry() {
+  _fetch_with_retry_i=0
+  while ! "$@"; do
+    _fetch_with_retry_i=$((_fetch_with_retry_i + 1))
+    log "S3 fetch not ready yet (attempt $_fetch_with_retry_i); retrying in 15s..."
+    sleep 15
+  done
+}
+
+fetch_instance_files() {
+  mkdir -p "$STAGING_DIR"
+  fetch_with_retry aws s3 cp "s3://$CONFIG_BUCKET/$CONFIG_PREFIX/instance/" \
+    "$STAGING_DIR/" --recursive --region "$REGION"
+}
+
+# Scripts drop their .sh suffix on install; units keep their .service/.timer
+# suffix. matrix-lib.sh and matrix-reconcile.jq stay in $STAGING_DIR.
+# tuwunel.service is deliberately NOT enabled: it has no release to run yet,
+# and the converge enables it once one exists.
+install_instance_files() {
+  for _install_instance_files_f in matrix-converge.sh matrix-reconcile.sh matrix-spot-drain.sh matrix-notify.sh; do
+    install -m 0755 -o root -g root "$STAGING_DIR/$_install_instance_files_f" \
+      "/usr/local/bin/$(basename "$_install_instance_files_f" .sh)"
+  done
+  for _install_instance_files_f in "$STAGING_DIR"/*.service "$STAGING_DIR"/*.timer; do
+    [ -e "$_install_instance_files_f" ] || continue
+    install -m 0644 -o root -g root "$_install_instance_files_f" \
+      "/etc/systemd/system/$(basename "$_install_instance_files_f")"
+  done
+  systemctl daemon-reload
+  systemctl enable --now matrix-spot-drain.service
+}
+
+# Plain KEY='value', readable by sh with `set -a`. Written via rename so
+# nothing reads a partial file; its existence is the "boot glue done" signal
+# the converge blocks on.
+write_instance_env() {
+  log "Writing $INSTANCE_ENV..."
+  cat >"$INSTANCE_ENV.tmp" <<ENV
+REGION='$REGION'
+BUCKET='$CONFIG_BUCKET'
+USER_POOL_ID='$USER_POOL_ID'
+CLIENT_ID='$CLIENT_ID'
+ADMIN_GROUP='$ADMIN_GROUP'
+SERVER_NAME='$SERVER_NAME'
+ROOM_ALIAS='$ROOM_ALIAS'
+ROOM_NAME='$ROOM_NAME'
+DATA_DIR='$DATA_DIR'
+APP_PORT='$APP_PORT'
+ALARM_TOPIC='$ALARM_TOPIC'
+ENV
+  mv "$INSTANCE_ENV.tmp" "$INSTANCE_ENV"
+}
+
+# --no-block returns at once, and the converge flock makes an overlapping
+# timer tick a no-op.
+start_converge() {
+  log "Starting the first converge and enabling the timers..."
+  systemctl enable --now matrix-converge.timer matrix-reconcile.timer
+  systemctl start --no-block matrix-converge.service
+}
+
+# Defaults are upgrade_type=default and apply_updates=no; neither is
+# unattended security updates. Failure is logged, not fatal: serving
+# outranks patching promptness, and the timer retries on its own schedule.
+enable_security_updates() {
+  log "Installing dnf-automatic..."
+  if dnf install -y dnf-automatic; then
+    sed -i 's/^upgrade_type = .*/upgrade_type = security/' /etc/dnf/automatic.conf
+    sed -i 's/^apply_updates = .*/apply_updates = yes/' /etc/dnf/automatic.conf
+    systemctl enable --now dnf-automatic.timer
+  else
+    log "dnf-automatic install failed; continuing without unattended security updates"
+  fi
+}
+
+main() {
+  log "=== user-data start: instance $INSTANCE_ID ==="
+  attach_volume
+  mount_data_volume
+  setup_swap
+  install_jq
+  create_app_user
+  fetch_instance_files
+  install_instance_files
+  write_instance_env
+  start_converge
+  enable_security_updates
+  log "=== user-data complete ==="
+}
+
+main "$@"
