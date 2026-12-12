@@ -10,7 +10,7 @@ body { display: flex; flex-direction: column; }
    it show there. */
 #matrixchat { contain: size layout style; }
 .suite-bar { padding-right: calc(var(--target) + 2 * var(--space-3)); }
-.mx_UserMenu { position: fixed; top: calc(-1 * (var(--bar) + 1px)); right: var(--space-3); z-index: 3; display: flex; align-items: center; width: auto; height: calc(var(--bar) + 1px); margin: 0; padding: 0; }
+.mx_UserMenu { position: fixed; top: calc(-1 * (var(--bar) + 1px)); right: var(--space-3); z-index: 3; display: flex; align-items: center; width: auto; height: var(--bar); margin: 0; padding: 0; }
 .mx_UserMenu > :not(button) { display: none; }
 .mx_UserMenu > .suite-avatar { margin: 0; }
 .suite-avatar > * { display: none; }

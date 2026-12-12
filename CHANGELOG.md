@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.3.1] - 2026-12-11
+
+### Fixed
+
+- The account button shares the switcher's row instead of sitting half a pixel lower.
+
 ## [0.3.0] - 2026-12-11
 
 ### Changed
