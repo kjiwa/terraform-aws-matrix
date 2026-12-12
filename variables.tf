@@ -61,7 +61,7 @@ variable "alarm_email" {
 }
 
 variable "title" {
-  description = "Name of this application, on the error pages and the sign-in screen, and the default room's name when there is no suite."
+  description = "Name of this application, on the error pages and the sign-in screen, and the default room's creator's name when there is no suite."
   type        = string
   default     = "Chat"
 
@@ -107,7 +107,7 @@ variable "backup_region" {
 }
 
 variable "suite" {
-  description = "Suite the chat belongs to (object): its name, its home url, and the apps listed after Home in the order given; every url is an https:// URL. It adds the suite bar to the page and names the default room. null keeps Element as it ships."
+  description = "Suite the chat belongs to (object): its name, its home url, and the apps listed after Home in the order given; every url is an https:// URL. It adds the suite bar to the page and names the service account that created the default room. null keeps Element as it ships."
   type = object({
     name = string
     url  = string

@@ -111,4 +111,4 @@ jobs:
       - name: build Element
         run: sh tests/chrome/install.sh
       - name: chrome tests
-        run: node --test tests/chrome/chrome.test.mjs
+        run: node --test build/element/palette.test.mjs tests/chrome/chrome.test.mjs

@@ -1,5 +1,20 @@
 html { color-scheme: light dark; }
 body { display: flex; flex-direction: column; }
-.suite-bar nav { display: flex; flex: 1; min-width: 0; overflow-x: auto; }
-.suite-bar .navlink { flex: none; min-width: var(--target); justify-content: center; }
 #matrixchat { flex: 1; min-height: 0; height: auto !important; }
+
+/* Element's account button is the bar's avatar, and its settings button is gone:
+   settings sit at the top right in every app of the suite. suite-bar.js adds
+   .suite-avatar to the button, so the kit styles it. Element contains the client
+   (contain: strict), which makes the client the frame of everything fixed in it, so
+   the avatar sits one bar height above the frame; dropping paint containment lets
+   it show there. */
+#matrixchat { contain: size layout style; }
+.suite-bar { padding-right: calc(var(--target) + 2 * var(--space-3)); }
+.mx_UserMenu { position: fixed; top: calc(-1 * (var(--bar) + 1px)); right: var(--space-3); z-index: 3; display: flex; align-items: center; width: auto; height: calc(var(--bar) + 1px); margin: 0; padding: 0; }
+.mx_UserMenu > :not(button) { display: none; }
+.suite-avatar * { background: none !important; color: inherit !important; font: inherit !important; }
+.suite-avatar span { display: grid; place-items: center; }
+.mx_QuickSettingsButton { display: none; }
+
+/* The stock gradient behind the "connected in another tab" page is not the brand's flat canvas. */
+.mx_SplashPage::before { display: none; }

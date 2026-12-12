@@ -21,7 +21,10 @@ locals {
   # The host is the Matrix server name, so a person is @handle:host.
   server_name = var.host
   room_alias  = "everyone"
-  room_name   = var.suite == null ? var.title : var.suite.name
+  room_name   = "Everyone"
+
+  # The service account created the room, so history reads "<suite> created this room".
+  service_name = var.suite == null ? var.title : var.suite.name
 
   instance_files = {
     for file in fileset("${path.module}/build/instance", "*") :
@@ -47,7 +50,7 @@ locals {
   # A plain colour has one match and serves both schemes; light-dark() has two.
   theme_colors = {
     for scheme, index in { light = 0, dark = 1 } : scheme => {
-      for name in ["bg", "text", "accent"] :
+      for name in ["bg", "text", "accent", "on-accent"] :
       name => element(regexall("#[0-9a-fA-F]{6}", local.theme_tokens[name]), index)
     } if var.theme_css != null
   }
@@ -57,7 +60,7 @@ locals {
     "${replace(lower(font.family), "/[^a-z0-9]+/", "-")}-${font.weight}.woff2" => font
   }
 
-  element_config = {
+  element_config = merge({
     default_server_config = {
       "m.homeserver" = { base_url = "https://${local.server_name}", server_name = local.server_name }
     }
@@ -75,7 +78,10 @@ locals {
       { auth_footer_links = [] },
       var.theme_css == null ? {} : { welcome_background_url = "/brand/bg.svg" },
     )
-  }
+    }, var.suite == null ? {} : {
+    # Signing out of Chat ends the portal session too, as it does in Docs.
+    logout_redirect_url = "${var.suite.url}#/sign-out"
+  })
 
   # Read by build/element/brand.mjs. The bar's current link is the app on this host.
   element_brand = {

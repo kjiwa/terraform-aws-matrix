@@ -444,6 +444,7 @@ run "the_instance_is_told_who_it_serves" {
         "SERVER_NAME='$SERVER_NAME'",
         "ROOM_ALIAS='$ROOM_ALIAS'",
         "ROOM_NAME='$ROOM_NAME'",
+        "SERVICE_NAME='$SERVICE_NAME'",
         "DATA_DIR='$DATA_DIR'",
         "APP_PORT='$APP_PORT'",
         "ALARM_TOPIC='$ALARM_TOPIC'",
@@ -455,14 +456,15 @@ run "the_instance_is_told_who_it_serves" {
     condition = (
       strcontains(base64decode(aws_launch_template.this.user_data), "readonly SERVER_NAME='chat.example.com'")
       && strcontains(base64decode(aws_launch_template.this.user_data), "readonly ADMIN_GROUP='admins'")
-      && strcontains(base64decode(aws_launch_template.this.user_data), "readonly ROOM_NAME='Chat'")
+      && strcontains(base64decode(aws_launch_template.this.user_data), "readonly ROOM_NAME='Everyone'")
+      && strcontains(base64decode(aws_launch_template.this.user_data), "readonly SERVICE_NAME='Chat'")
       && strcontains(base64decode(aws_launch_template.this.user_data), "readonly DATA_DIR='/var/lib/tuwunel'")
     )
     error_message = "The rendered boot script names the host, the admin group, the room and the data directory."
   }
 }
 
-run "the_default_room_is_named_after_the_title" {
+run "the_service_account_is_named_after_the_title" {
   command = plan
   providers = {
     aws           = aws
@@ -474,12 +476,12 @@ run "the_default_room_is_named_after_the_title" {
   }
 
   assert {
-    condition     = local.room_name == "Team chat" && strcontains(base64decode(aws_launch_template.this.user_data), "readonly ROOM_NAME='Team chat'")
-    error_message = "Without a suite the default room is named after the title."
+    condition     = local.room_name == "Everyone" && local.service_name == "Team chat" && strcontains(base64decode(aws_launch_template.this.user_data), "readonly SERVICE_NAME='Team chat'")
+    error_message = "The default room is always Everyone; without a suite the service account is named after the title."
   }
 }
 
-run "the_default_room_is_named_after_the_suite" {
+run "the_service_account_is_named_after_the_suite" {
   command = plan
   providers = {
     aws           = aws
@@ -494,8 +496,8 @@ run "the_default_room_is_named_after_the_suite" {
   }
 
   assert {
-    condition     = local.room_name == "Acme" && strcontains(base64decode(aws_launch_template.this.user_data), "readonly ROOM_NAME='Acme'")
-    error_message = "With a suite the default room is named after the suite."
+    condition     = local.service_name == "Acme" && strcontains(base64decode(aws_launch_template.this.user_data), "readonly SERVICE_NAME='Acme'")
+    error_message = "With a suite the service account is named after the suite."
   }
 }
 
@@ -591,6 +593,10 @@ run "tuwunel_toml_is_closed_to_the_world_and_signs_in_by_username" {
     error_message = "Everyone joins the default room."
   }
   assert {
+    condition     = strcontains(local.tuwunel_toml, "displayname_suffix = \"\"")
+    error_message = "New accounts keep their names as the identity provider gives them."
+  }
+  assert {
     condition     = strcontains(local.tuwunel_toml, "ip_lookup_strategy = 2")
     error_message = "The instance has no IPv4 route, so lookups prefer IPv6."
   }
@@ -643,5 +649,26 @@ run "brand_marks_only_the_app_on_this_host_as_current" {
       for app in jsondecode(base64decode(local.element_objects["brand.json"])).suite.apps : app.name if app.current
     ] == ["Chat"]
     error_message = "Only the app served from this host is current."
+  }
+  assert {
+    condition     = jsondecode(base64decode(local.element_objects["config.json"])).logout_redirect_url == "https://acme.example.com/#/sign-out"
+    error_message = "Signing out of Chat returns to the portal's sign-out."
+  }
+  assert {
+    condition     = jsondecode(base64decode(local.element_objects["brand.json"])).colors.dark["on-accent"] == "#ffffff"
+    error_message = "Element's accent surfaces take the brand's on-accent colour."
+  }
+}
+
+run "element_config_has_no_sign_out_redirect_without_a_suite" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = !contains(keys(jsondecode(base64decode(local.element_objects["config.json"]))), "logout_redirect_url")
+    error_message = "Without a suite there is no portal to return to."
   }
 }

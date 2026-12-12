@@ -1,5 +1,5 @@
-// Serves the branded Element that install.sh built, with a stub homeserver that
-// offers password login, until stopped.
+// Serves the branded Element that install.sh built, in front of the homeserver
+// that homeserver.sh runs, until stopped.
 //
 //   CHAT_WORK=dir node tests/chrome/serve.mjs
 import { readFile } from "node:fs/promises";
@@ -25,20 +25,27 @@ const TYPES = {
   ".wasm": "application/wasm",
 };
 
-const HOMESERVER = {
-  "/_matrix/client/versions": { versions: ["v1.11"] },
-  "/_matrix/client/v3/login": { flows: [{ type: "m.login.password" }] },
-};
+// /_matrix goes to the homeserver that homeserver.sh runs.
+const HOMESERVER = process.env.CHAT_HOMESERVER ?? "http://127.0.0.1:8008";
+
+async function proxy(request, response) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !["host", "connection", "content-length"].includes(name)));
+  const body = chunks.length ? Buffer.concat(chunks) : undefined;
+  const upstream = await fetch(`${HOMESERVER}${request.url}`, { method: request.method, headers, body });
+  const { "content-encoding": _encoding, "content-length": _length, "transfer-encoding": _transfer, ...kept } = Object.fromEntries(upstream.headers);
+  response.writeHead(upstream.status, kept);
+  response.end(Buffer.from(await upstream.arrayBuffer()));
+}
 
 async function respond(root, request, response) {
   const path = decodeURIComponent(new URL(request.url, ORIGIN).pathname);
-  if (HOMESERVER[path]) {
-    response.writeHead(200, { "content-type": "application/json" });
-    return response.end(JSON.stringify(HOMESERVER[path]));
-  }
   if (path.startsWith("/_matrix/")) {
-    response.writeHead(404, { "content-type": "application/json" });
-    return response.end('{"errcode":"M_UNRECOGNIZED"}');
+    return proxy(request, response).catch(() => {
+      response.writeHead(502);
+      response.end();
+    });
   }
   const file = normalize(join(root, path.endsWith("/") ? `${path}index.html` : path));
   if (!file.startsWith(root)) {

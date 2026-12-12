@@ -100,13 +100,26 @@ brand_element() {
   mv -f "$WORK/web/config.json.tmp" "$WORK/web/config.json"
 }
 
+# The module's own tuwunel.toml, changed only to what a local test needs: this
+# machine's name and origin, password login, and no identity provider.
+write_homeserver_config() {
+  _homeserver_host="$(_console var.host)"
+  rm -rf "${WORK:?}/homeserver"
+  mkdir -p "$WORK/homeserver"
+  _console local.tuwunel_toml |
+    sed -e "s|https://$_homeserver_host|http://localhost:${CHAT_PORT:-8080}|g" -e "s/$_homeserver_host/localhost/g" -e 's/with_password = false/with_password = true/' \
+      -e 's/ip_lookup_strategy = 2/ip_lookup_strategy = 5/' -e '/^\[\[global.identity_provider\]\]/,$d' \
+      >"$WORK/homeserver/tuwunel.toml"
+}
+
 main() {
-  require curl jq node tar terraform
+  require curl jq node sed tar terraform
   fetch_kit
   stage_module
   fetch_element
   write_objects
   brand_element
+  write_homeserver_config
   log "built $WORK/web"
 }
 
