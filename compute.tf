@@ -67,6 +67,7 @@ resource "aws_launch_template" "this" {
     server_name     = local.server_name
     room_alias      = local.room_alias
     room_name       = local.room_name
+    service_name    = local.service_name
     data_dir        = local.data_dir
     app_port        = local.app_port
     alarm_topic_arn = module.availability.sns_topic_arn

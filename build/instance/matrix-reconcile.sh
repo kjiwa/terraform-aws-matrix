@@ -4,7 +4,8 @@
 # registration creates, and whose token this script keeps) and the default room
 # exist, then bring the accounts in line with the Cognito pool: deactivate each
 # account whose person is gone or disabled, and give admin to exactly the
-# members of the admin group. A read of either side that fails, or a pool with
+# members of the admin group. The room and the service account keep the names
+# the instance env gives them. A read of either side that fails, or a pool with
 # nobody in it, stops the tick before any change, because a deactivated account
 # can never sign in again.
 #
@@ -30,8 +31,9 @@ API_METHOD=""
 API_PATH=""
 API_STATUS=""
 API_BODY=""
-# Set when this tick created the default room.
+# Set when this tick created the default room, and to its ID once it is known.
 ROOM_CREATED=0
+ROOM_ID=""
 
 AWS_USE_DUALSTACK_ENDPOINT=true
 export AWS_USE_DUALSTACK_ENDPOINT
@@ -45,6 +47,7 @@ _require_env() {
   require_value ADMIN_GROUP "${ADMIN_GROUP:-}"
   require_value ROOM_ALIAS "${ROOM_ALIAS:-}"
   require_value ROOM_NAME "${ROOM_NAME:-}"
+  require_value SERVICE_NAME "${SERVICE_NAME:-}"
   require_value APP_PORT "${APP_PORT:-}"
   API_URL="http://127.0.0.1:$APP_PORT"
   TOKEN_FILE="$DATA_DIR/service-token"
@@ -144,6 +147,35 @@ _ensure_room() {
   else
     _expect 200
   fi
+  ROOM_ID="$(printf '%s' "$API_BODY" | jq -er '.room_id')" || fail "no room ID in: $API_BODY"
+}
+
+# $1 = the path of a value the service account may set, $2 = its JSON field,
+# $3 = the wanted text. Writes only when the value differs, and treats a value
+# that was never set as empty.
+_converge_text() {
+  _converge_path="$1"
+  _request GET "$_converge_path" ""
+  if [ "$API_STATUS" = 404 ]; then
+    _converge_have=""
+  else
+    _expect 200
+    _converge_have="$(printf '%s' "$API_BODY" | jq -r --arg field "$2" '.[$field] // ""')" ||
+      fail "unexpected reply to GET $_converge_path: $API_BODY"
+  fi
+  [ "$_converge_have" != "$3" ] || return 0
+  _request PUT "$_converge_path" "$(jq -cn --arg field "$2" --arg text "$3" '{($field): $text}')"
+  _expect 200
+  log "Set $2 at $_converge_path."
+}
+
+# Names are settings, not history: a renamed suite renames the room and the
+# service account that created it.
+_converge_names() {
+  _converge_id="$(_encode "$ROOM_ID")"
+  _converge_text "/_matrix/client/v3/rooms/$_converge_id/state/m.room.name" name "$ROOM_NAME"
+  _converge_id="$(_encode "@$SERVICE_LOCALPART:$SERVER_NAME")"
+  _converge_text "/_matrix/client/v3/profile/$_converge_id/displayname" displayname "$SERVICE_NAME"
 }
 
 # ---- people ----
@@ -235,6 +267,7 @@ main() {
   _wait_for_api
   _ensure_service_account
   _ensure_room
+  _converge_names
   _reconcile_people
 }
 

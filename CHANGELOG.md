@@ -2,6 +2,24 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.2.0] - 2026-12-11
+
+### Added
+
+- The suite bar has the app switcher, and Element's account button sits at the top right as the bar's avatar, as in Docs and Mail. Signing out of Chat returns to the suite's sign-out.
+- `tests/chrome` signs in to a real tuwunel in Docker (`tests/chrome/homeserver.sh`).
+
+### Changed
+
+- The default room is named "Everyone", and every tick sets its name. The service account that created it takes the suite's name.
+- Element's accent surfaces, such as the home page tiles, take the brand's `--on-accent` text colour instead of white. A release with none to fix fails the build.
+- Element's settings button at the bottom left is hidden, and the page behind "connected in another tab" is the brand's flat canvas.
+- New accounts no longer get tuwunel's 💕 display name suffix. Existing accounts keep theirs until their owners rename themselves.
+
+### Removed
+
+- The static `.navlink` bar.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

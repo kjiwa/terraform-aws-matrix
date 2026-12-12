@@ -45,9 +45,11 @@ The server name is `host`. Changing it later abandons every account, because a M
 
 ## Suite
 
-`suite`, `suite_css`, `theme_css`, `fonts` and `icon_svg` make Element Web one app among several. `suite` requires `theme_css`: the kit reads its colours from the host's tokens. The bar is static links above the app, with the current app marked, written to the suite kit's markup. It needs no JavaScript.
+`suite`, `suite_css`, `theme_css`, `fonts` and `icon_svg` make Element Web one app among several. `suite` requires `theme_css`: the kit reads its colours from the host's tokens. The bar is written to the suite kit's markup: the home link, and a switcher that names the current app and lists Home and the apps, as in Docs and Mail. Element's own account button is worn as the bar's avatar at the top right, so its settings sit where they do in the other apps, and Element's settings button at the bottom left is hidden. Signing out of Chat returns to the suite's sign-out. The bar's behaviour is one small script, `build/element/suite-bar.js`.
 
-`tests/chrome` builds Element Web the way CodeBuild does and asserts in Chromium, at four widths in both colour schemes, that the bar clears the app, nothing overflows, targets are 44px and the page uses the brand's font and accent: `npm --prefix tests/chrome ci && sh tests/chrome/install.sh && node --test tests/chrome/chrome.test.mjs`. `tests/chrome/suite-kit.ref` pins the kit it fetches.
+Element hard-codes white text on its accent surfaces, such as the tiles on its home page. The build overrides each one it finds with the brand's `--on-accent`, and fails when a release has none to find.
+
+`tests/chrome` builds Element Web the way CodeBuild does and signs in to a real tuwunel running this module's configuration in Docker. In Chromium, at four widths in both colour schemes, it asserts that the bar clears the app, the switcher and the account menu open inside the screen, nothing overflows, targets are 44px, the home tiles read at 4.5:1 and the page uses the brand's font and accent: `npm --prefix tests/chrome ci && sh tests/chrome/install.sh && node --test build/element/palette.test.mjs tests/chrome/chrome.test.mjs`. `tests/chrome/suite-kit.ref` pins the kit it fetches.
 
 ## First apply
 
@@ -57,7 +59,9 @@ The certificate and the distribution each wait on DNS records that exist only af
 2. Apply everything. The edge waits for the Auto Scaling group to launch an instance, because CloudFront rejects a VPC origin with no real target. If `aws codebuild list-builds-for-project --project-name <name>-build` is empty, start a build with `aws codebuild start-build`. The instance installs the release within five minutes of the build finishing.
 3. Publish the host CNAME from `dns_records`, and confirm the alarm email subscription.
 
-The instance creates `matrix-service` and the default room, `#everyone`, on its first successful tick. Everyone who signs in joins the room.
+The instance creates `matrix-service` and the default room, `#everyone`, named "Everyone", on its first successful tick. Everyone who signs in joins the room. Every tick also sets the room's name and the service account's display name, which is the suite's name, so a renamed suite renames them. New accounts keep their names as Cognito gives them: tuwunel's default 💕 suffix is off.
+
+tuwunel's admin room is not encrypted, and Element warns about it. Leave it: the homeserver reads admin commands only from plaintext messages, so encrypting the room would silence it.
 
 ## Cost
 
@@ -173,10 +177,10 @@ Either size adds the same $1.64: root volume $0.70, data volume $0.88, backup sn
 | fonts | Web fonts Element and the error pages serve and declare (list of objects); theme\_css names the families it uses. | ```list(object({ family = string weight = number woff2_base64 = string }))``` | `[]` | no |
 | icon\_svg | SVG markup for the suite bar and the error page icons. Null keeps them plain. | `string` | `null` | no |
 | name | Prefix for resource names, and the Project tag value the instance, its IAM conditions and the repoint Lambda key on. | `string` | `"matrix"` | no |
-| suite | Suite the chat belongs to (object): its name, its home url, and the apps listed after Home in the order given; every url is an https:// URL. It adds the suite bar to the page and names the default room. null keeps Element as it ships. | ```object({ name = string url = string apps = optional(list(object({ name = string url = string })), []) })``` | `null` | no |
+| suite | Suite the chat belongs to (object): its name, its home url, and the apps listed after Home in the order given; every url is an https:// URL. It adds the suite bar to the page and names the service account that created the default room. null keeps Element as it ships. | ```object({ name = string url = string apps = optional(list(object({ name = string url = string })), []) })``` | `null` | no |
 | suite\_css | The suite kit stylesheet (string) that sizes the bar; its first line must be /* suite-kit 1 */ and it must declare --nav-current, as the kit of passkey-portal v0.12.0 or later does. Required with suite. | `string` | `null` | no |
 | theme\_css | Stylesheet whose :root colour tokens, and optional --font-body, restyle Element, the suite bar and the error pages. Null keeps the stock theme. | `string` | `null` | no |
-| title | Name of this application, on the error pages and the sign-in screen, and the default room's name when there is no suite. | `string` | `"Chat"` | no |
+| title | Name of this application, on the error pages and the sign-in screen, and the default room's creator's name when there is no suite. | `string` | `"Chat"` | no |
 
 ## Outputs
 

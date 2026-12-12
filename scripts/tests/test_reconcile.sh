@@ -14,6 +14,8 @@ HERE="$(
 
 readonly SERVER="chat.example.com"
 readonly SERVICE_ID="@matrix-service:$SERVER"
+readonly ROOM_NAME_PATH="/_matrix/client/v3/rooms/%21r%3Ax/state/m.room.name"
+readonly SERVICE_NAME_PATH="/_matrix/client/v3/profile/%40matrix-service%3A$SERVER/displayname"
 readonly MUTATING='^(POST|PUT|DELETE) '
 
 # cognito_users NAME...: the enabled people the pool lists.
@@ -43,13 +45,16 @@ accounts() {
   homeserver GET '/_synapse/admin/v2/users?deactivated=false&limit=100' 200 "{\"users\":[$_accounts_body],\"next_token\":null}"
 }
 
-# A settled homeserver: the service account has its token, the room exists,
-# alice is an admin and bob is not, and the pool agrees.
+# A settled homeserver: the service account has its token, the room exists and
+# is named, the service account is named, alice is an admin and bob is not, and
+# the pool agrees.
 steady_state() {
   printf 'tok-existing' >"$WORK/data/service-token"
   homeserver GET /_matrix/client/versions 200 '{}'
   homeserver GET /_matrix/client/v3/account/whoami 200 "{\"user_id\":\"$SERVICE_ID\"}"
   homeserver GET "/_matrix/client/v3/directory/room/%23everyone%3A$SERVER" 200 '{"room_id":"!r:x"}'
+  homeserver GET "$ROOM_NAME_PATH" 200 '{"name":"Everyone"}'
+  homeserver GET "$SERVICE_NAME_PATH" 200 '{"displayname":"Example"}'
   accounts "$(printf 'alice:true')" "$(printf 'bob:false')" "matrix-service:true"
   cognito_users alice bob
   cognito_admins alice
@@ -62,6 +67,51 @@ test_steady_state_changes_nothing() {
   assert_eq "steady state exits 0" 0 "$RUN_STATUS"
   assert_eq "steady state mutates nothing" 0 "$(count_calls "$MUTATING")"
   assert_eq "steady state authenticates as the service account" 1 "$(count_calls 'account/whoami auth=Authorization: Bearer tok-existing')"
+  clean_work
+}
+
+test_a_stale_room_name_is_renamed() {
+  new_work
+  steady_state
+  homeserver GET "$ROOM_NAME_PATH" 200 '{"name":"Example"}'
+  homeserver PUT "$ROOM_NAME_PATH" 200 '{"event_id":"e1"}'
+  run_script matrix-reconcile.sh
+  assert_eq "a stale room name exits 0" 0 "$RUN_STATUS"
+  assert_eq "the room is renamed once" 1 "$(count_calls '^PUT /_matrix/client/v3/rooms/%21r%3Ax/state/m.room.name body={"name":"Everyone"}')"
+  assert_eq "only the name changes" 1 "$(count_calls "$MUTATING")"
+  clean_work
+}
+
+test_an_unnamed_service_account_is_named() {
+  new_work
+  steady_state
+  homeserver GET "$SERVICE_NAME_PATH" 200 '{"displayname":"matrix-service"}'
+  homeserver PUT "$SERVICE_NAME_PATH" 200 '{}'
+  run_script matrix-reconcile.sh
+  assert_eq "a stale service name exits 0" 0 "$RUN_STATUS"
+  assert_eq "the service account is named for the suite" 1 "$(count_calls '^PUT /_matrix/client/v3/profile/%40matrix-service%3Achat.example.com/displayname body={"displayname":"Example"}')"
+  assert_eq "only the name changes" 1 "$(count_calls "$MUTATING")"
+  clean_work
+}
+
+test_a_missing_service_name_is_set() {
+  new_work
+  steady_state
+  homeserver GET "$SERVICE_NAME_PATH" 404 '{"errcode":"M_NOT_FOUND"}'
+  homeserver PUT "$SERVICE_NAME_PATH" 200 '{}'
+  run_script matrix-reconcile.sh
+  assert_eq "an unset service name is set" 1 "$(count_calls '^PUT .*/displayname ')"
+  clean_work
+}
+
+test_an_unreadable_room_name_fails_the_tick() {
+  new_work
+  steady_state
+  homeserver GET "$ROOM_NAME_PATH" 500 '{"errcode":"M_UNKNOWN"}'
+  accounts alice:true bob:false carol:false matrix-service:true
+  run_script matrix-reconcile.sh
+  assert_eq "a name read that fails fails the tick" 1 "$RUN_STATUS"
+  assert_eq "it mutates nothing" 0 "$(count_calls "$MUTATING")"
   clean_work
 }
 
@@ -154,7 +204,7 @@ test_service_account_is_never_touched() {
   cognito_admins
   run_script matrix-reconcile.sh
   assert_eq "alice loses admin, the service account does not" 1 "$(count_calls "$MUTATING")"
-  assert_eq "nothing names the service account" 0 "$(count_calls 'matrix-service%3A')"
+  assert_eq "no admin action names the service account" 0 "$(count_calls '/(deactivate|users|join)/.*matrix-service')"
   clean_work
 }
 
@@ -249,6 +299,10 @@ test_pages_of_accounts_are_followed() {
 
 main() {
   test_steady_state_changes_nothing
+  test_a_stale_room_name_is_renamed
+  test_an_unnamed_service_account_is_named
+  test_a_missing_service_name_is_set
+  test_an_unreadable_room_name_fails_the_tick
   test_first_run_registers_creates_room_and_joins
   test_registration_signs_the_nonce_and_names
   test_deleted_person_is_deactivated

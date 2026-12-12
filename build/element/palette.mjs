@@ -40,14 +40,37 @@ function scheme(name, colors, bundleCss) {
   return `.cpd-theme-${name}{${lines.join(";")}}`;
 }
 
+// Element's legacy rules put literal text colours on accent backgrounds (the
+// home tiles are white on the accent), which no token reaches. Finds those
+// rules in a theme stylesheet and returns their selectors.
+function accentSurfaces(themeCss) {
+  const selectors = new Set();
+  for (const [, selector, body] of themeCss.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+    if (/background(-color)?:\s*var\(--cpd-color-(text-action-accent|bg-accent-rest)\)/.test(body) && /(^|;)\s*color:\s*#[0-9a-f]{3,8}\s*(;|$)/i.test(body)) {
+      for (const one of selector.split(",")) selectors.add(one.trim());
+    }
+  }
+  return [...selectors];
+}
+
+function onAccent(name, colors, themeCss) {
+  const selectors = accentSurfaces(themeCss);
+  if (!selectors.length) throw new Error(`no accent surfaces in Element's ${name} theme; this release needs palette.mjs updated`);
+  return selectors
+    .flatMap((selector) => [`.cpd-theme-${name} ${selector}`, `.cpd-theme-${name} ${selector} svg`])
+    .map((selector) => `${selector}{color:${colors["on-accent"]}}`)
+    .join("\n");
+}
+
 // Element sets the font in a CSS layer, so an unlayered rule with doubled
 // specificity wins without !important.
-export function elementCss({ colors, font }, bundleCss) {
+export function elementCss({ colors, font }, bundleCss, themeCss) {
   const rules = [];
   if (font) rules.push(`[class^="cpd-theme"][class^="cpd-theme"]{--cpd-font-family-sans:${font};--cpd-font-family-mono:${font}}`);
   if (colors) {
     rules.push(scheme("light", colors.light, bundleCss));
     rules.push(scheme("dark", colors.dark, bundleCss));
+    rules.push(onAccent("light", colors.light, themeCss.light), onAccent("dark", colors.dark, themeCss.dark));
   }
   return `${rules.join("\n")}\n`;
 }
