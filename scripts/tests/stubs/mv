@@ -1,0 +1,8 @@
+#!/bin/sh
+# The platform's mv may lack GNU's -T, which the scripts use to replace a
+# symlink atomically.
+if [ "$1" = "-T" ]; then
+  [ -L "$3" ] && rm -f "$3"
+  exec /bin/mv "$2" "$3"
+fi
+exec /bin/mv "$@"

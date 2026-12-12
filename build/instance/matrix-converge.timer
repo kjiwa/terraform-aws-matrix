@@ -1,0 +1,15 @@
+# The first tick, 1 minute after boot, recovers a plain reboot and is the
+# fallback if boot's own converge run failed; overlapping it is harmless
+# (flock). It repeats every 5 minutes after each run, so a new build or a
+# rotated client secret reaches a running instance quickly. No Persistent=: the
+# instance is always on, and a missed tick is caught by the next one.
+[Unit]
+Description=Run matrix converge
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+AccuracySec=15
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+# Starts after the first converge has had time to bring the homeserver up, then
+# repeats every 5 minutes, so a deleted person is deactivated within one tick.
+[Unit]
+Description=Run matrix reconcile
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=15
+
+[Install]
+WantedBy=timers.target

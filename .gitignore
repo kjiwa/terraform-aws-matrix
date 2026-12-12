@@ -1,0 +1,13 @@
+.terraform/
+.terraform.lock.hcl
+!examples/*/.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+*.tfplan
+node_modules/
+.idea/
+.vscode/
+.DS_Store
+.claude/
+tests/chrome/.work/
+desired.zip

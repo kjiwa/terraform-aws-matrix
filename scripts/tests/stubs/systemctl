@@ -1,0 +1,6 @@
+#!/bin/sh
+# Fake systemctl: logs the call. is-active succeeds when $FIXTURES/active exists.
+printf '%s\n' "systemctl $*" >>"$CALLS"
+if [ "$1" = "is-active" ]; then
+  [ -e "$FIXTURES/active" ]
+fi

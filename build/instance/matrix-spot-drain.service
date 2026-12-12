@@ -1,0 +1,15 @@
+# Watches IMDS for the Spot interruption notice and cleanly stops tuwunel
+# before reclaim. Installed and enabled by boot. Starts at boot and polls
+# immediately.
+[Unit]
+Description=Drain tuwunel on EC2 Spot interruption notice
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/matrix-spot-drain
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

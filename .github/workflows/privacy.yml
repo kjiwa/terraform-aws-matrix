@@ -1,0 +1,13 @@
+name: privacy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    uses: kjiwa/.github/.github/workflows/privacy.yml@a70857f1470e2bede4008c22ae12cd15af819b63 # main

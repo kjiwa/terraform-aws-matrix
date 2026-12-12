@@ -1,0 +1,8 @@
+# Reports a failed unit to the alarm topic. Started by the failing unit's
+# OnFailure=, with that unit's name as the instance.
+[Unit]
+Description=Report %i to the alarm topic
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/matrix-notify %i

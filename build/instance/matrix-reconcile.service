@@ -1,0 +1,12 @@
+# Brings the accounts in line with the user pool: deactivates the people who
+# are gone and sets admin from the admin group. Driven by
+# matrix-reconcile.timer; installed and enabled by boot.
+[Unit]
+Description=matrix reconcile (accounts follow the user pool)
+Wants=network-online.target
+After=network-online.target tuwunel.service
+OnFailure=matrix-notify@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/matrix-reconcile
