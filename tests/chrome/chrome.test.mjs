@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, devices } from "playwright";
 import { ORIGIN, start, workDir } from "./serve.mjs";
 
 const WIDTHS = [320, 393, 768, 1280];
@@ -270,6 +270,18 @@ for (const scheme of SCHEMES) {
     }
   });
 }
+
+test("a phone is served Element's mobile guide", async () => {
+  const context = await browser.newContext(devices["iPhone 15"]);
+  const page = await context.newPage();
+  try {
+    await page.goto(`${ORIGIN}/`);
+    await page.waitForURL(`${ORIGIN}/mobile_guide/`, { timeout: 30000 });
+    await page.locator("#app_store_link").waitFor();
+  } finally {
+    await context.close();
+  }
+});
 
 test("the page behind \"connected in another tab\" is the brand's flat canvas", async () => {
   const { context, page } = await open("light", 1280);

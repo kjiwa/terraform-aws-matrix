@@ -2,10 +2,12 @@
 // that homeserver.sh runs, until stopped.
 //
 //   CHAT_WORK=dir node tests/chrome/serve.mjs
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
 export const PORT = Number(process.env.CHAT_PORT ?? 8080);
 export const ORIGIN = `http://localhost:${PORT}`;
@@ -24,6 +26,10 @@ const TYPES = {
   ".png": "image/png",
   ".wasm": "application/wasm",
 };
+
+// The distribution's viewer-request function, so a path resolves to the key
+// CloudFront would ask S3 for.
+const viewerRequest = runInNewContext(`${readFileSync(join(here, "..", "..", "functions", "index-rewrite.js"), "utf8")}\nhandler`);
 
 // /_matrix goes to the homeserver that homeserver.sh runs.
 const HOMESERVER = process.env.CHAT_HOMESERVER ?? "http://127.0.0.1:8008";
@@ -47,7 +53,7 @@ async function respond(root, request, response) {
       response.end();
     });
   }
-  const file = normalize(join(root, path.endsWith("/") ? `${path}index.html` : path));
+  const file = normalize(join(root, viewerRequest({ request: { uri: path } }).uri));
   if (!file.startsWith(root)) {
     response.writeHead(403);
     return response.end();

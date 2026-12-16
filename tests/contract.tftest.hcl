@@ -351,8 +351,11 @@ run "homeserver_paths_go_to_the_vpc_origin_and_the_rest_to_the_web_bucket" {
     error_message = "The web behavior is read-only, uncached and https-only, because Element's files are not fingerprinted."
   }
   assert {
-    condition     = aws_cloudfront_distribution.this.default_root_object == "index.html"
-    error_message = "The root serves Element's index.html."
+    condition = (
+      [for f in aws_cloudfront_distribution.this.default_cache_behavior[0].function_association : f.event_type] == ["viewer-request"]
+      && alltrue([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : length(b.function_association) == 0])
+    )
+    error_message = "Only the web behavior rewrites directory paths to their index.html."
   }
   assert {
     condition = alltrue([
