@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.3.2] - 2026-12-16
+
+### Fixed
+
+- On a phone, Chat opens Element's mobile guide instead of an Access Denied page. Every directory path of the web client serves its `index.html`.
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed

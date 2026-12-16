@@ -135,6 +135,21 @@ resource "aws_cloudfront_response_headers_policy" "this" {
   }
 }
 
+# The S3 REST endpoint does not serve index.html for directory paths, such as /
+# and /mobile_guide/.
+resource "aws_cloudfront_function" "index_rewrite" {
+  name    = "${var.name}-index-rewrite"
+  runtime = "cloudfront-js-2.0"
+  comment = "Serve index.html for directory paths of ${var.host}."
+  publish = true
+  code    = file("${path.module}/functions/index-rewrite.js")
+
+  # CloudFront refuses to delete a function a distribution still references.
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
 data "aws_instances" "app" {
   filter {
     name   = "tag:aws:autoscaling:groupName"
@@ -165,12 +180,11 @@ data "aws_instance" "app" {
 # Terraform owns all of it and reads those two values from the running instance
 # and SSM, so a plan matches the live distribution.
 resource "aws_cloudfront_distribution" "this" {
-  enabled             = true
-  is_ipv6_enabled     = true
-  http_version        = "http2and3"
-  price_class         = "PriceClass_100"
-  default_root_object = "index.html"
-  comment             = "${var.name} (${var.host})"
+  enabled         = true
+  is_ipv6_enabled = true
+  http_version    = "http2and3"
+  price_class     = "PriceClass_100"
+  comment         = "${var.name} (${var.host})"
 
   aliases = [var.host]
 
@@ -213,6 +227,11 @@ resource "aws_cloudfront_distribution" "this" {
 
     cache_policy_id            = local.caching_disabled
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.index_rewrite.arn
+    }
   }
 
   ordered_cache_behavior {
