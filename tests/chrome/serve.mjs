@@ -31,7 +31,8 @@ const TYPES = {
 // CloudFront would ask S3 for.
 const viewerRequest = runInNewContext(`${readFileSync(join(here, "..", "..", "functions", "index-rewrite.js"), "utf8")}\nhandler`);
 
-// /_matrix goes to the homeserver that homeserver.sh runs.
+// /_matrix and /_tuwunel go to the homeserver that homeserver.sh runs, except the
+// account stylesheet, which the build writes and edge.tf serves from the bucket.
 const HOMESERVER = process.env.CHAT_HOMESERVER ?? "http://127.0.0.1:8008";
 
 async function proxy(request, response) {
@@ -39,7 +40,7 @@ async function proxy(request, response) {
   for await (const chunk of request) chunks.push(chunk);
   const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !["host", "connection", "content-length"].includes(name)));
   const body = chunks.length ? Buffer.concat(chunks) : undefined;
-  const upstream = await fetch(`${HOMESERVER}${request.url}`, { method: request.method, headers, body });
+  const upstream = await fetch(`${HOMESERVER}${request.url}`, { method: request.method, headers, body, redirect: "manual" });
   const { "content-encoding": _encoding, "content-length": _length, "transfer-encoding": _transfer, ...kept } = Object.fromEntries(upstream.headers);
   response.writeHead(upstream.status, kept);
   response.end(Buffer.from(await upstream.arrayBuffer()));
@@ -47,7 +48,7 @@ async function proxy(request, response) {
 
 async function respond(root, request, response) {
   const path = decodeURIComponent(new URL(request.url, ORIGIN).pathname);
-  if (path.startsWith("/_matrix/")) {
+  if (path.startsWith("/_matrix/") || (path.startsWith("/_tuwunel/") && path !== "/_tuwunel/oidc/account.css")) {
     return proxy(request, response).catch(() => {
       response.writeHead(502);
       response.end();

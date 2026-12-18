@@ -3,9 +3,10 @@
 # login on and no identity provider, and registers one person, so the chrome
 # tests can sign in to Element. install.sh renders the configuration.
 #
-#   homeserver.sh start | stop | register HANDLE
+#   homeserver.sh start [native] | stop | register HANDLE
 #
-# CHAT_WORK names the build directory (default tests/chrome/.work). `register`
+# `start native` also turns on tuwunel's own sign-in, which its account pages
+# need. CHAT_WORK names the build directory (default tests/chrome/.work). `register`
 # prints the new person's password. Each browser session needs its own person:
 # a second sign-in as the same one asks for the first device's recovery key.
 set -eu
@@ -26,7 +27,6 @@ readonly HERE
 . "$HERE/../../scripts/common.sh"
 
 WORK="${CHAT_WORK:-$HERE/.work}"
-readonly CONF="$WORK/homeserver"
 readonly API="http://127.0.0.1:$PORT"
 
 _wait_for_api() {
@@ -55,11 +55,13 @@ _register() {
   printf '%s\n' "$_register_password"
 }
 
+# $1 = native, or nothing.
 _start() {
-  [ -f "$CONF/tuwunel.toml" ] || die "no $CONF/tuwunel.toml; run install.sh first"
-  printf '%s' "$SECRET" >"$CONF/registration_secret"
+  _start_conf="$WORK/homeserver${1:+-$1}"
+  [ -f "$_start_conf/tuwunel.toml" ] || die "no $_start_conf/tuwunel.toml; run install.sh first"
+  printf '%s' "$SECRET" >"$_start_conf/registration_secret"
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-  docker run -d --name "$CONTAINER" -p "127.0.0.1:$PORT:8008" -v "$CONF:/etc/tuwunel:ro" \
+  docker run -d --name "$CONTAINER" -p "127.0.0.1:$PORT:8008" -v "$_start_conf:/etc/tuwunel:ro" \
     -e TUWUNEL_CONFIG=/etc/tuwunel/tuwunel.toml "$IMAGE" >/dev/null || die "could not start $IMAGE"
   _wait_for_api
 }
@@ -72,7 +74,11 @@ main() {
   [ "$#" -ge 1 ] || usage
   require curl docker jq openssl
   case "$1" in
-  start) _start ;;
+  start)
+    [ "$#" -le 2 ] || usage
+    [ "${2:-native}" = native ] || usage
+    _start "${2:-}"
+    ;;
   stop) _stop ;;
   register)
     [ "$#" -eq 2 ] || usage

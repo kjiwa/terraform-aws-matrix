@@ -1,0 +1,519 @@
+/* The homeserver's account and sign-in pages, written to tuwunel 2.1.0's markup.
+   Tokens come from the kit and the theme, which are concatenated around this file;
+   the fallbacks cost no specificity, so either one wins. */
+
+:where(:root) {
+  color-scheme: light dark;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2.5rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-xl: 1.5rem;
+  --radius: 0.5rem;
+  --target: 2.75rem;
+  --gate-width: 26rem;
+  --gate-wide: 56rem;
+  --focus: var(--accent);
+  --ring: 3px solid var(--focus);
+  --ring-offset: 2px;
+  --danger: light-dark(#b42318, #ff9a8f);
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body, system-ui, sans-serif);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+body {
+  width: min(100% - 2 * var(--space-3), var(--gate-width));
+  margin: var(--space-5) auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+body.wide {
+  width: min(100% - 2 * var(--space-3), var(--gate-wide));
+}
+
+h1 {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display, inherit);
+  font-size: var(--text-xl);
+  line-height: 1.25;
+}
+
+p {
+  margin: 0 0 var(--space-3);
+}
+
+a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--text-sm);
+}
+
+ul {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-4);
+}
+
+li {
+  margin: var(--space-1) 0;
+}
+
+:focus-visible {
+  outline: var(--ring);
+  outline-offset: var(--ring-offset);
+}
+
+/* Messages */
+
+.ok {
+  color: var(--accent);
+}
+
+.err,
+.warn {
+  color: var(--danger);
+}
+
+.meta {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* Forms and buttons */
+
+label {
+  display: block;
+  margin: var(--space-3) 0 var(--space-1);
+  font-weight: 700;
+}
+
+input[type="text"],
+input[type="password"] {
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+input[type="checkbox"] {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+button,
+.auth-continue-link,
+.sso-options a,
+.actions a,
+.nav a,
+.cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:not(.sort),
+.auth-continue-link {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+button:not(.sort):hover,
+.auth-continue-link:hover {
+  border-color: color-mix(in srgb, var(--accent) 85%, var(--text));
+  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+
+button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+button.danger:hover {
+  border-color: color-mix(in srgb, var(--danger) 85%, var(--text));
+  background: color-mix(in srgb, var(--danger) 85%, var(--text));
+}
+
+a.err,
+.actions a.err {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+form > button {
+  margin-top: var(--space-3);
+}
+
+form > button + button,
+.cancel {
+  margin-inline-start: var(--space-2);
+}
+
+.submit-row {
+  margin-top: var(--space-4);
+}
+
+.actions,
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+}
+
+.sep {
+  display: none;
+}
+
+/* Details */
+
+dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+dt {
+  font-weight: 700;
+}
+
+dd {
+  margin: 0;
+}
+
+/* The session list */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+th {
+  background: var(--bg);
+  overflow-wrap: normal;
+}
+
+td:last-child {
+  white-space: nowrap;
+}
+
+.center {
+  text-align: center;
+}
+
+td.center a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--space-2);
+}
+
+button.sort {
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+button.sort:hover {
+  text-decoration: underline;
+}
+
+button.sort::after {
+  margin-inline-start: var(--space-1);
+}
+
+th[aria-sort="ascending"] button.sort::after {
+  content: "\25B2";
+}
+
+th[aria-sort="descending"] button.sort::after {
+  content: "\25BC";
+}
+
+/* A device ID is ten characters; the table keeps it on one line. */
+@media (min-width: 60rem) {
+  td:nth-child(3) {
+    min-width: 11ch;
+  }
+}
+
+@media (max-width: 39.999rem) {
+  body {
+    margin-block: var(--space-3);
+    padding: var(--space-3);
+  }
+}
+
+/* Each session is a card whose fields are labelled: below the wide card's width,
+   six columns leave the name a few characters. */
+@media (max-width: 59.999rem) {
+  table,
+  tbody {
+    display: block;
+  }
+
+  thead {
+    display: block;
+  }
+
+  thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    align-items: center;
+  }
+
+  thead tr::before {
+    content: "Sort by";
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  thead th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  thead th:first-child,
+  thead th:last-child {
+    display: none;
+  }
+
+  tbody tr {
+    display: grid;
+    grid-template-columns: var(--target) minmax(0, 1fr);
+    grid-template-areas:
+      "select name"
+      ". id"
+      ". ip"
+      ". seen"
+      ". actions";
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--border);
+  }
+
+  tbody td {
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  tbody td:nth-child(1) {
+    grid-area: select;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+
+  tbody td:nth-child(2) {
+    grid-area: name;
+    display: flex;
+    align-items: center;
+    min-height: var(--target);
+    font-weight: 700;
+  }
+
+  tbody td:nth-child(3) {
+    grid-area: id;
+  }
+
+  tbody td:nth-child(4) {
+    grid-area: ip;
+  }
+
+  tbody td:nth-child(5) {
+    grid-area: seen;
+  }
+
+  tbody td:nth-child(n + 3):nth-child(-n + 5)::before {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  tbody td:nth-child(3)::before {
+    content: "Device ID";
+  }
+
+  tbody td:nth-child(4)::before {
+    content: "Last seen IP";
+  }
+
+  tbody td:nth-child(5)::before {
+    content: "Last seen";
+  }
+
+  tbody td:nth-child(6) {
+    grid-area: actions;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    text-align: left;
+  }
+
+  td.center a {
+    padding: 0 var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  td.center a.err {
+    border-color: var(--danger);
+  }
+}
+
+/* Sign-in and sign-out of the app: one centred card. */
+
+body.auth-page {
+  display: grid;
+  place-items: center;
+  width: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.auth-card {
+  width: min(100%, var(--gate-width));
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.auth-description {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.auth-form {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.auth-form label {
+  margin: var(--space-2) 0 0;
+}
+
+.auth-form label:first-of-type {
+  margin-top: 0;
+}
+
+.auth-form button {
+  width: 100%;
+}
+
+.auth-page .err {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+}
+
+.auth-nav {
+  margin: var(--space-4) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.sso-options {
+  margin-top: var(--space-4);
+}
+
+.sso-options h2 {
+  margin: 0 0 var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.sso-options ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.terms {
+  min-width: 0;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.terms label {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  font-weight: 400;
+}
+
+.terms input {
+  flex: none;
+}
