@@ -52,17 +52,21 @@ function copyAssets(elementDir, brandDir) {
     [join(brandDir, "fonts"), "fonts"],
     [join(HERE, "bar.css"), "bar.css"],
     [join(HERE, "suite-bar.js"), "suite-bar.js"],
+    [join(HERE, "mobile-web.js"), "mobile-web.js"],
   ];
   for (const [from, to] of copies) if (existsSync(from)) cpSync(from, join(out, to), { recursive: true });
   return out;
 }
 
+function bundleDir(elementDir) {
+  const bundles = join(elementDir, "bundles");
+  return join(bundles, readdirSync(bundles).find((name) => !name.includes(".")));
+}
+
 function writeGenerated(out, elementDir, brand) {
   if (brand.fonts?.length) writeFileSync(join(out, "fonts.css"), `${fontFaces(brand.fonts)}\n`);
   if (brand.colors || brand.font) {
-    const bundles = join(elementDir, "bundles");
-    const bundle = readdirSync(bundles).find((name) => !name.includes("."));
-    const read = (name) => readFileSync(join(bundles, bundle, name), "utf8");
+    const read = (name) => readFileSync(join(bundleDir(elementDir), name), "utf8");
     writeFileSync(join(out, "element.css"), elementCss(brand, read("bundle.css"), { light: read("theme-light.css"), dark: read("theme-dark.css") }));
   }
   if (brand.colors) writeFileSync(join(out, "bg.svg"), backgroundSvg(brand.colors));
@@ -81,14 +85,34 @@ function replaceOnce(html, anchor, insertion) {
   return html.replace(anchor, () => insertion);
 }
 
-function patchIndex(elementDir, brandDir, brand) {
+// Phones use the web client: mobile-web.js sets the flag Element's bundle reads
+// before it redirects them to its mobile guide.
+function requireRedirectFlag(elementDir) {
+  const dir = bundleDir(elementDir);
+  const read = readdirSync(dir).some((name) => name.endsWith(".js") && readFileSync(join(dir, name), "utf8").includes("skip_mobile_redirect"));
+  if (!read) throw new Error("no bundle reads skip_mobile_redirect; this Element release needs brand.mjs updated");
+}
+
+// The home-screen name, and no offer of Element's own apps.
+function brandName(elementDir, html, title) {
+  const name = escape(title);
+  const named = ["apple-mobile-web-app-title", "application-name"].reduce(
+    (out, meta) => replaceOnce(out, `<meta name="${meta}" content="Element">`, `<meta name="${meta}" content="${name}">`),
+    html,
+  );
+  const path = join(elementDir, "manifest.json");
+  const { related_applications: _apps, ...manifest } = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, `${JSON.stringify({ ...manifest, name: title, short_name: title }, null, 4)}\n`);
+  return named;
+}
+
+function patchIndex(elementDir, brandDir, brand, title) {
   const path = join(elementDir, "index.html");
-  const links = stylesheets(brand, brandDir)
-    .map((name) => `<link rel="stylesheet" href="/brand/${name}">`)
-    .join("\n    ");
-  let html = readFileSync(path, "utf8");
+  requireRedirectFlag(elementDir);
+  const head = [...stylesheets(brand, brandDir).map((name) => `<link rel="stylesheet" href="/brand/${name}">`), '<script src="/brand/mobile-web.js"></script>'].join("\n    ");
+  let html = brandName(elementDir, readFileSync(path, "utf8"), title);
   if (brand.icon) html = brandIcons(html);
-  if (links) html = replaceOnce(html, "</head>", `    ${links}\n  </head>`);
+  html = replaceOnce(html, "</head>", `    ${head}\n  </head>`);
   if (brand.suite) {
     html = replaceOnce(html, BODY_OPEN, `${BODY_OPEN}\n    ${suiteBar(brand.suite, brand.icon)}`);
     html = replaceOnce(html, "</body>", '    <script type="module" src="/brand/suite-bar.js"></script>\n  </body>');
@@ -103,10 +127,11 @@ function main() {
     process.exit(2);
   }
   const brand = JSON.parse(readFileSync(join(brandDir, "brand.json"), "utf8"));
+  const config = JSON.parse(readFileSync(join(brandDir, "config.json"), "utf8"));
   cpSync(join(brandDir, "config.json"), join(elementDir, "config.json"));
   const out = copyAssets(elementDir, brandDir);
   writeGenerated(out, elementDir, brand);
-  patchIndex(elementDir, brandDir, brand);
+  patchIndex(elementDir, brandDir, brand, config.brand);
 }
 
 main();

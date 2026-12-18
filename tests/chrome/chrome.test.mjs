@@ -271,13 +271,21 @@ for (const scheme of SCHEMES) {
   });
 }
 
-test("a phone is served Element's mobile guide", async () => {
+test("a phone stays in Element Web, branded, and the home screen names the app", async () => {
   const context = await browser.newContext(devices["iPhone 15"]);
   const page = await context.newPage();
   try {
     await page.goto(`${ORIGIN}/`);
-    await page.waitForURL(`${ORIGIN}/mobile_guide/`, { timeout: 30000 });
-    await page.locator("#app_store_link").waitFor();
+    await page.locator(".suite-bar").waitFor();
+    await page.getByRole("link", { name: "Sign in" }).waitFor({ timeout: 30000 });
+    assert.equal(new URL(page.url()).pathname, "/", "a phone is not sent to Element's mobile guide");
+    const title = JSON.parse(readFileSync(join(workDir(), "brand", "config.json"), "utf8")).brand;
+    const names = await page.evaluate(() => ["apple-mobile-web-app-title", "application-name"].map((name) => document.querySelector(`meta[name="${name}"]`).content));
+    assert.deepEqual(names, [title, title]);
+    const manifest = await (await context.request.get(`${ORIGIN}/manifest.json`)).json();
+    assert.equal(manifest.name, title);
+    assert.equal(manifest.short_name, title);
+    assert.equal(manifest.related_applications, undefined, "the manifest does not advertise Element's own apps");
   } finally {
     await context.close();
   }
