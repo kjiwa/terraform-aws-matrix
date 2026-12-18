@@ -101,7 +101,8 @@ brand_element() {
 }
 
 # The module's own tuwunel.toml, changed only to what a local test needs: this
-# machine's name and origin, password login, and no identity provider.
+# machine's name and origin, password login, and no identity provider. A second
+# copy turns on tuwunel's own sign-in, which its account pages need.
 write_homeserver_config() {
   _homeserver_host="$(_console var.host)"
   rm -rf "${WORK:?}/homeserver"
@@ -110,6 +111,10 @@ write_homeserver_config() {
     sed -e "s|https://$_homeserver_host|http://localhost:${CHAT_PORT:-8080}|g" -e "s/$_homeserver_host/localhost/g" -e 's/with_password = false/with_password = true/' \
       -e 's/ip_lookup_strategy = 2/ip_lookup_strategy = 5/' -e '/^\[\[global.identity_provider\]\]/,$d' \
       >"$WORK/homeserver/tuwunel.toml"
+  rm -rf "${WORK:?}/homeserver-native"
+  mkdir -p "$WORK/homeserver-native"
+  awk '{ print } /^\[global.authentication.oidc\]/ { print "native_auth = true" }' "$WORK/homeserver/tuwunel.toml" >"$WORK/homeserver-native/tuwunel.toml"
+  grep -q '^native_auth = true$' "$WORK/homeserver-native/tuwunel.toml" || die "tuwunel.toml has no [global.authentication.oidc] section to turn native sign-in on in"
 }
 
 main() {

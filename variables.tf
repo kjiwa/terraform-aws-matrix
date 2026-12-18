@@ -190,7 +190,7 @@ variable "fonts" {
 }
 
 variable "theme_css" {
-  description = "Stylesheet whose :root colour tokens, and optional --font-body, restyle Element, the suite bar and the error pages. Null keeps the stock theme."
+  description = "Stylesheet whose :root colour tokens, and optional --font-body, restyle Element, the suite bar, the error pages and the homeserver's account pages. Null keeps the stock theme."
   type        = string
   default     = null
 

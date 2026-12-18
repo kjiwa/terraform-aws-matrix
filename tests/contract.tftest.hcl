@@ -313,6 +313,45 @@ run "synapse_admin_paths_have_no_behavior" {
   }
 }
 
+run "account_sheet_is_served_from_the_web_bucket_ahead_of_the_homeserver_paths" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+  variables {
+    theme_css = ":root { --bg: #ffffff; --surface: #ffffff; --text: #111111; --muted: #444444; --border: #888888; --accent: #1f5f8b; --on-accent: #ffffff; }"
+  }
+
+  assert {
+    condition = (
+      one([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.target_origin_id if b.path_pattern == "/_tuwunel/oidc/account.css"]) == "matrix-web"
+      && toset(one([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.allowed_methods if b.path_pattern == "/_tuwunel/oidc/account.css"])) == toset(["GET", "HEAD"])
+    )
+    error_message = "With a theme, the homeserver's account stylesheet is read from the web bucket, where the build writes the brand's."
+  }
+  assert {
+    condition = (
+      index([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern], "/_tuwunel/oidc/account.css")
+      < index([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern], "/_tuwunel/*")
+    )
+    error_message = "The account stylesheet's behavior comes before /_tuwunel/*, which would otherwise take it."
+  }
+}
+
+run "no_account_sheet_behavior_without_a_theme" {
+  command = plan
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  assert {
+    condition     = length([for b in aws_cloudfront_distribution.this.ordered_cache_behavior : b.path_pattern if b.path_pattern == "/_tuwunel/oidc/account.css"]) == 0
+    error_message = "Without a theme the build writes no stylesheet, so the homeserver's own is served."
+  }
+}
+
 run "homeserver_paths_go_to_the_vpc_origin_and_the_rest_to_the_web_bucket" {
   command = plan
   providers = {

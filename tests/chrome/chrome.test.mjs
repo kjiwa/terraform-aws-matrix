@@ -303,3 +303,149 @@ test("the page behind \"connected in another tab\" is the brand's flat canvas", 
     await context.close();
   }
 });
+
+const ACCOUNT = "/_tuwunel/oidc/account";
+const CALLBACK = "/_tuwunel/oidc/account_callback";
+const rgbHex = (value) => `#${value.match(/[\d.]+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`;
+
+function tokens(page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    document.body.append(probe);
+    const resolved = Object.fromEntries(
+      ["--bg", "--surface", "--text", "--muted", "--border", "--accent", "--on-accent", "--danger"].map((name) => {
+        probe.style.cssText = `color:var(${name})`;
+        return [name, getComputedStyle(probe).color];
+      }),
+    );
+    probe.remove();
+    return resolved;
+  });
+}
+
+// What the homeserver's own pages draw, as the browser resolves it.
+function measureAccountPage(page) {
+  return page.evaluate(() => {
+    const shown = (el) => el.getClientRects().length > 0;
+    const background = (el) => {
+      for (let node = el; node; node = node.parentElement) {
+        const color = getComputedStyle(node).backgroundColor;
+        if (!/, 0\)$|transparent/.test(color)) return color;
+      }
+      return getComputedStyle(document.documentElement).backgroundColor;
+    };
+    const card = document.querySelector(".auth-card") ?? document.body;
+    const text = [...document.querySelectorAll("h1, p, a, button, label, td, th, dt, dd, li")]
+      .filter((el) => shown(el) && [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()))
+      .map((el) => ({ what: `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 30)}"`, color: getComputedStyle(el).color, background: background(el) }));
+    const targets = [...document.querySelectorAll("a, button, input:not([type=hidden])")]
+      .filter((el) => shown(el) && !el.closest(".auth-nav"))
+      .map((el) => {
+        const box = el.getBoundingClientRect();
+        const checkbox = el.type === "checkbox";
+        return { what: `${el.tagName.toLowerCase()} "${(el.textContent || el.name).trim().slice(0, 30)}"`, width: box.width, height: box.height, min: checkbox ? 24 : 44 };
+      });
+    const outside = [...document.querySelectorAll("body *")]
+      .filter((el) => shown(el) && (el.getBoundingClientRect().right > innerWidth + 1 || el.getBoundingClientRect().left < -1))
+      .map((el) => `${el.tagName.toLowerCase()}.${el.className}`);
+    const rows = [...document.querySelectorAll("tbody tr")].map((row) =>
+      [...row.cells].slice(1, 5).map((cell) => ({ text: cell.textContent.trim(), shown: shown(cell) })),
+    );
+    return {
+      font: getComputedStyle(document.body).fontFamily,
+      page: getComputedStyle(document.documentElement).backgroundColor,
+      card: getComputedStyle(card).backgroundColor,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth,
+      text,
+      targets,
+      outside,
+      rows,
+    };
+  });
+}
+
+async function assertAccountPage(page, name, scheme, width, expectRows) {
+  const t = await tokens(page);
+  const m = await measureAccountPage(page);
+  await page.screenshot({ path: join(workDir(), "shots", `account-${name}-${scheme}-${width}.png`), fullPage: true });
+  const where = `${name}, ${scheme}, ${width}px`;
+  assert.equal(rgbHex(t["--bg"]), brand.colors[scheme].bg.toLowerCase(), `${where}: the theme's background reaches the page`);
+  assert.equal(firstFamily(m.font), firstFamily(brand.font), `${where}: the page uses the brand's font`);
+  assert.equal(m.page, t["--bg"], `${where}: the canvas`);
+  assert.equal(m.card, t["--surface"], `${where}: the card`);
+  assert.ok(m.scrollWidth <= m.innerWidth, `${where}: the page is ${m.scrollWidth}px wide in ${m.innerWidth}px`);
+  assert.deepEqual(m.outside, [], `${where}: elements outside the viewport`);
+  for (const target of m.targets) {
+    assert.ok(target.width >= target.min && target.height >= target.min, `${where}: ${target.what} is ${target.width}x${target.height}`);
+  }
+  assert.ok(m.text.length > 0, `${where}: the page has text`);
+  const rgb = (value) => value.match(/[\d.]+/g).slice(0, 3).map(Number);
+  for (const item of m.text) {
+    const ratio = contrast(rgb(item.color), rgb(item.background));
+    assert.ok(ratio >= TEXT_CONTRAST, `${where}: ${item.what} reads at ${ratio.toFixed(2)}:1`);
+  }
+  if (expectRows) {
+    assert.equal(m.rows.length, expectRows, `${where}: one row per session`);
+    for (const row of m.rows) {
+      for (const cell of row) assert.ok(cell.shown && cell.text, `${where}: a session's field is missing`);
+    }
+  }
+}
+
+// A device with a password login, so the person has sessions to list.
+async function addSession(context, handle, password, name) {
+  const response = await context.request.post(`${ORIGIN}/_matrix/client/v3/login`, {
+    data: { type: "m.login.password", identifier: { type: "m.id.user", user: handle }, password, initial_device_display_name: name },
+  });
+  assert.ok(response.ok(), `login as ${handle}: ${response.status()}`);
+  return (await response.json()).device_id;
+}
+
+describe("the homeserver's account pages", () => {
+  // Its account pages sign in through its own OIDC server, which the Element tests above do not need.
+  before(() => homeserver("start", "native"));
+
+  for (const scheme of SCHEMES) {
+    for (const width of WIDTHS) {
+      test(`${scheme} ${width}px`, async () => {
+        const context = await browser.newContext({ colorScheme: scheme, viewport: { width, height: 800 } });
+        const page = await context.newPage();
+        try {
+          people += 1;
+          const handle = `person${people}`;
+          const password = homeserver("register", handle);
+          const deviceIds = [await addSession(context, handle, password, "Fixture Phone"), await addSession(context, handle, password, "Element X on a phone with a rather long device name")];
+
+          await page.goto(`${ORIGIN}${ACCOUNT}?action=org.matrix.sessions_list`);
+          await page.waitForSelector("#auth-username");
+          await assertAccountPage(page, "sign-in", scheme, width);
+          await page.fill("#auth-username", handle);
+          await page.fill("#auth-password", password);
+          await page.click('button[type="submit"]');
+          await page.waitForURL(new RegExp(`${CALLBACK}\\?`));
+          const token = new URL(page.url()).searchParams.get("loginToken");
+          assert.ok(token, "the sign-in ends on the account page with a login token");
+          await page.waitForSelector("tbody tr");
+          await page.waitForFunction(() => ![...document.querySelectorAll("time")].some((el) => el.textContent === "—"));
+          // The sign-in made a session of its own.
+          await assertAccountPage(page, "sessions", scheme, width, deviceIds.length + 1);
+
+          const pageFor = (action, extra = "") => `${ORIGIN}${CALLBACK}?action=${action}${extra}&loginToken=${token}`;
+          const pages = {
+            session: pageFor("org.matrix.session_view", `&device_id=${deviceIds[0]}`),
+            "sign-out": pageFor("org.matrix.session_end", `&device_id=${deviceIds[0]}`),
+            profile: pageFor("org.matrix.profile"),
+            error: `${ORIGIN}${CALLBACK}?action=bogus`,
+          };
+          for (const [label, url] of Object.entries(pages)) {
+            await page.goto(url);
+            await assertAccountPage(page, label, scheme, width);
+          }
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  }
+});

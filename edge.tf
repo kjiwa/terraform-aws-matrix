@@ -7,6 +7,8 @@ locals {
   # internet, so a request for it falls through to the web bucket and 403s.
   homeserver_paths = ["/_matrix/*", "/_tuwunel/*", "/.well-known/matrix/*"]
 
+  account_sheet_path = "/_tuwunel/oidc/account.css"
+
   caching_disabled = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
   all_viewer       = "216adef6-5c7f-47e4-b989-5492eafa07d3"
 }
@@ -244,6 +246,23 @@ resource "aws_cloudfront_distribution" "this" {
 
     cache_policy_id            = local.caching_disabled
     response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+  }
+
+  # The homeserver's account pages link this sheet, and the build writes the
+  # brand's in its place; the homeserver's own has no theme and no dark mode.
+  dynamic "ordered_cache_behavior" {
+    for_each = var.theme_css == null ? [] : [local.account_sheet_path]
+    content {
+      path_pattern           = ordered_cache_behavior.value
+      target_origin_id       = local.web_origin_id
+      viewer_protocol_policy = "redirect-to-https"
+      allowed_methods        = ["GET", "HEAD"]
+      cached_methods         = ["GET", "HEAD"]
+      compress               = true
+
+      cache_policy_id            = local.caching_disabled
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.this.id
+    }
   }
 
   # AllViewer so the Authorization header, the Host and the query string reach

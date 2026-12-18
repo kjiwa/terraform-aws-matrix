@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.5.0] - 2026-12-17
+
+### Added
+
+- With `theme_css`, the homeserver's account and sign-in pages, which Element X's "Manage device" and Element's device settings open, take the theme, the font and the dark scheme, and the session list becomes cards on a phone. The build writes the stylesheet to `/_tuwunel/oidc/account.css` and the distribution serves it in place of the homeserver's.
+
 ## [0.4.0] - 2026-12-17
 
 ### Changed

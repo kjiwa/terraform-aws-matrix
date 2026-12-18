@@ -72,6 +72,18 @@ function writeGenerated(out, elementDir, brand) {
   if (brand.colors) writeFileSync(join(out, "bg.svg"), backgroundSvg(brand.colors));
 }
 
+// The homeserver's account pages link /_tuwunel/oidc/account.css, and an
+// edge behavior (edge.tf) serves this object in place of the homeserver's own.
+// Fonts and the kit come first so the theme and account rules see their tokens.
+function writeAccountSheet(elementDir, out, brand) {
+  if (!brand.colors) return;
+  const parts = ["fonts.css", "suite.css"].map((name) => join(out, name)).filter(existsSync);
+  const sheet = [...parts, join(HERE, "account.css"), join(out, "theme.css")].map((path) => readFileSync(path, "utf8")).join("\n");
+  const dir = join(elementDir, "_tuwunel", "oidc");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "account.css"), sheet);
+}
+
 // Element links its own PNG icons; the brand's SVG replaces them.
 function brandIcons(html) {
   const links = html.match(/\s*<link rel="(?:apple-touch-icon|icon)"[^>]*>/g);
@@ -131,6 +143,7 @@ function main() {
   cpSync(join(brandDir, "config.json"), join(elementDir, "config.json"));
   const out = copyAssets(elementDir, brandDir);
   writeGenerated(out, elementDir, brand);
+  writeAccountSheet(elementDir, out, brand);
   patchIndex(elementDir, brandDir, brand, config.brand);
 }
 
