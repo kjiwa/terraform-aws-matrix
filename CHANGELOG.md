@@ -2,6 +2,13 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.4.0] - 2026-12-17
+
+### Changed
+
+- Phones open Element Web instead of Element's mobile guide, with the suite bar and sign-in as on a desktop. The build fails when an Element release no longer reads the flag that allows it.
+- Add to Home Screen is named `title`, and the web manifest no longer advertises Element's own apps.
+
 ## [0.3.2] - 2026-12-16
 
 ### Fixed
