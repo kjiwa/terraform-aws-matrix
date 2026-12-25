@@ -3,7 +3,7 @@
 # converge, the AMI updater and the backup alerts notify it. The probe requests
 # https://<host>/, which the web bucket answers.
 module "availability" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=33bc7732ec1bf9600567c9ab28d8daf1fd7f7d33" # v0.13.1
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/availability?ref=7ae32b62eeb3896169348570a73b2c4d2bebd6a2" # v0.18.0
 
   name_prefix      = var.name
   metric_namespace = var.name
@@ -12,13 +12,16 @@ module "availability" {
   alert_email      = var.alarm_email
   active           = true
 
+  # There is no status page or dashboard to read LatencyMs.
+  latency_metric_enabled = false
+
   alarm_publishers = concat(module.ami_updater.alarm_names, module.host_alarms.alarm_names)
 }
 
 # The instance publishes no disk metrics, so only the backup-failure rule and
-# the dashboard apply.
+# the saved queries apply.
 module "host_alarms" {
-  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=33bc7732ec1bf9600567c9ab28d8daf1fd7f7d33" # v0.13.1
+  source = "git::https://github.com/kjiwa/terraform-aws-status-page.git//modules/host-alarms?ref=7ae32b62eeb3896169348570a73b2c4d2bebd6a2" # v0.18.0
 
   name_prefix      = var.name
   metric_namespace = var.name
