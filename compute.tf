@@ -1,7 +1,7 @@
 # The data volume and its backups come straight from keel. The module has no
 # wrapper because it would add nothing but a second copy of the variables.
 module "data_volume" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/data-volume?ref=6b23abfdbdf410ff8f61351375926a6a440e0868" # v0.15.0
 
   name_prefix   = var.name
   az            = local.az
@@ -182,7 +182,7 @@ resource "aws_autoscaling_group" "this" {
 }
 
 module "ami_updater" {
-  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=b7d8e4f0efdb6e5808dbe3cab99af880b4345d72" # v0.12.0
+  source = "git::https://github.com/kjiwa/terraform-aws-keel.git//modules/ami-updater?ref=6b23abfdbdf410ff8f61351375926a6a440e0868" # v0.15.0
 
   name_prefix         = var.name
   asg_name            = aws_autoscaling_group.this.name

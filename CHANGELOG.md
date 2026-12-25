@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/2.0.0/), and the project follows [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor release may include breaking changes.
 
+## [0.6.0] - 2026-12-24
+
+### Changed
+
+- terraform-aws-status-page v0.18.0 and terraform-aws-keel v0.15.0, to cut the CloudWatch bill.
+- The probe publishes `SiteUp` only. Nothing read `LatencyMs`, which stops.
+- The VPC origin's scheduled repoint runs every 5 minutes, not every minute. A repoint that the instance-running run misses or defers waits up to 5 minutes.
+
+Upgrade: apply. No input changes. The plan destroys the `<name>-availability` dashboard and adds the AMI updater's `/<name>/ami-updater/refresh-reason` parameter and its permission.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added
